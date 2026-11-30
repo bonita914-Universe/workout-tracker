@@ -1,0 +1,2792 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>운동 기록</title>
+  <!-- 그래프 라이브러리 (인터넷 연결 필요). 못 불러와도 나머지 기능은 동작한다. -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <style>
+    /* ===== 기본 색과 크기 ===== */
+    :root {
+      --bg: #f5f6f8;
+      --card: #ffffff;
+      --text: #1f2328;
+      --muted: #6b7280;
+      --line: #e3e6ea;
+      --primary: #2563eb;
+      --primary-weak: #e8efff;
+      --radius: 10px;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, "Segoe UI", "Malgun Gothic", "Apple SD Gothic Neo", sans-serif;
+      font-size: 15px;
+      line-height: 1.5;
+    }
+
+    /* ===== 상단 제목 + 탭 ===== */
+    header {
+      position: sticky;
+      top: 0;
+      z-index: 10;
+      background: var(--card);
+      border-bottom: 1px solid var(--line);
+    }
+
+    .header-inner {
+      max-width: 960px;
+      margin: 0 auto;
+      padding: 12px 16px 0;
+    }
+
+    h1 {
+      margin: 0 0 10px;
+      font-size: 18px;
+    }
+
+    .tabs {
+      display: flex;
+      gap: 4px;
+    }
+
+    .tab-btn {
+      flex: 1;
+      padding: 10px 4px;
+      border: none;
+      border-bottom: 3px solid transparent;
+      background: none;
+      color: var(--muted);
+      font: inherit;
+      font-weight: 600;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+
+    .tab-btn:hover { color: var(--text); }
+
+    .tab-btn.active {
+      color: var(--primary);
+      border-bottom-color: var(--primary);
+    }
+
+    /* ===== 본문 ===== */
+    main {
+      max-width: 960px;
+      margin: 0 auto;
+      padding: 16px;
+    }
+
+    .tab-panel { display: none; }
+    .tab-panel.active { display: block; }
+
+    .card {
+      background: var(--card);
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      padding: 16px;
+      margin-bottom: 16px;
+    }
+
+    .card h2 {
+      margin: 0 0 8px;
+      font-size: 16px;
+    }
+
+    .placeholder {
+      color: var(--muted);
+      margin: 0;
+    }
+
+    /* ===== 공통 버튼 (다음 단계부터 사용) ===== */
+    .btn {
+      padding: 8px 14px;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      background: var(--card);
+      color: var(--text);
+      font: inherit;
+      cursor: pointer;
+    }
+
+    .btn.primary {
+      background: var(--primary);
+      border-color: var(--primary);
+      color: #fff;
+    }
+
+    /* ===== 입력 폼 ===== */
+    .field { margin-bottom: 14px; }
+
+    .field > label,
+    .field > .label {
+      display: block;
+      margin-bottom: 4px;
+      font-weight: 600;
+    }
+
+    input[type="date"],
+    input[type="number"],
+    input[type="text"],
+    select,
+    textarea {
+      width: 100%;
+      padding: 8px 10px;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      background: #fff;
+      color: var(--text);
+      font: inherit;
+    }
+
+    textarea { resize: vertical; }
+
+    .hint {
+      margin: 4px 0 0;
+      color: var(--muted);
+      font-size: 13px;
+    }
+
+    /* 운동 / 휴식 같은 선택 버튼 묶음 */
+    .seg {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    .seg label {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 12px;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      cursor: pointer;
+    }
+
+    .seg label:has(input:checked) {
+      border-color: var(--primary);
+      background: var(--primary-weak);
+    }
+
+    .routine-row {
+      display: flex;
+      gap: 8px;
+      margin-bottom: 12px;
+    }
+
+    .routine-row select { flex: 1; min-width: 0; }
+    .routine-row .btn { white-space: nowrap; }
+
+    /* 운동 항목 1개 */
+    .item {
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      padding: 12px;
+      margin-bottom: 12px;
+      background: #fafbfc;
+    }
+
+    .item-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 8px;
+      font-weight: 600;
+    }
+
+    .last-record {
+      margin: 4px 0 10px;
+      padding: 6px 10px;
+      border-radius: 6px;
+      background: var(--primary-weak);
+      color: #1e40af;
+      font-size: 13px;
+    }
+
+    .row-2 {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+    }
+
+    /* 세트 행: 번호 / 횟수 / 중량 / 삭제 */
+    .set-row {
+      display: grid;
+      grid-template-columns: 48px 1fr 1fr 36px;
+      gap: 6px;
+      align-items: center;
+      margin-bottom: 6px;
+    }
+
+    .set-head {
+      color: var(--muted);
+      font-size: 13px;
+    }
+
+    .btn.small { padding: 4px 10px; font-size: 13px; }
+
+    .btn.icon {
+      padding: 4px 0;
+      width: 36px;
+      color: var(--muted);
+    }
+
+    .btn.danger { color: #b91c1c; }
+
+    .actions {
+      display: flex;
+      justify-content: flex-end;
+      gap: 8px;
+    }
+
+    .form-error {
+      display: none;
+      margin-bottom: 12px;
+      padding: 10px 14px;
+      border-radius: 8px;
+      background: #fdecec;
+      color: #a11a1a;
+    }
+
+    .form-error.show { display: block; }
+    .form-error ul { margin: 4px 0 0; padding-left: 18px; }
+
+    .form-result {
+      display: none;
+      margin-top: 12px;
+      padding: 10px 14px;
+      border-radius: 8px;
+      background: #e9f7ef;
+      color: #166534;
+    }
+
+    .form-result.show { display: block; }
+
+    /* ===== 기록 목록 ===== */
+    .log-row {
+      border-top: 1px solid var(--line);
+      padding: 12px 0;
+    }
+
+    .log-row:first-child { border-top: none; }
+
+    .log-top {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .log-date { font-weight: 700; }
+
+    .badge {
+      padding: 1px 8px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 600;
+    }
+
+    .badge.workout { background: var(--primary-weak); color: #1e40af; }
+    .badge.rest { background: #eceef1; color: #4b5563; }
+
+    .log-total {
+      margin-left: auto;
+      font-weight: 600;
+    }
+
+    .log-summary {
+      margin: 4px 0 8px;
+      color: var(--muted);
+      word-break: keep-all;
+    }
+
+    .log-actions {
+      display: flex;
+      gap: 6px;
+    }
+
+    .empty {
+      color: var(--muted);
+      text-align: center;
+      padding: 24px 0;
+      margin: 0;
+    }
+
+    /* ===== 설정 ===== */
+    .add-row {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .add-row input[type="text"] { flex: 2 1 160px; width: auto; }
+    .add-row select { flex: 1 1 110px; width: auto; }
+
+    .btn-row {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .group-title {
+      margin: 14px 0 4px;
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--muted);
+    }
+
+    /* 종목 한 줄: 이름 / 종류 / 버튼 */
+    .ex-row {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 0;
+      border-top: 1px solid var(--line);
+      flex-wrap: wrap;
+    }
+
+    .ex-name {
+      flex: 1 1 120px;
+      min-width: 0;
+      word-break: keep-all;
+    }
+
+    .ex-row.is-hidden .ex-name { color: var(--muted); }
+    .ex-row select { width: auto; padding: 4px 6px; }
+
+    .routine-row-item {
+      padding: 10px 0;
+      border-top: 1px solid var(--line);
+    }
+
+    .routine-row-item:first-child { border-top: none; }
+
+    .check-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
+      gap: 4px 10px;
+    }
+
+    .check-grid label {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 0;
+      cursor: pointer;
+    }
+
+    /* ===== 리포트 ===== */
+    :root {
+      --cardio: #2563eb;
+      --strength: #ea580c;
+      --both: #7c3aed;
+    }
+
+    .card-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+      margin-bottom: 8px;
+    }
+
+    .card-head h2 { margin: 0; }
+    .card-head select { width: auto; max-width: 60%; }
+
+    .seg.compact label { padding: 4px 10px; font-size: 14px; }
+
+    .range-card {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+      padding: 12px 16px;
+    }
+
+    .range-card .label { font-weight: 600; }
+
+    /* V1 숫자 카드 */
+    .stat-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 10px;
+    }
+
+    .stat {
+      border: 1px solid var(--line);
+      border-left: 4px solid var(--muted);
+      border-radius: 8px;
+      padding: 10px 12px;
+    }
+
+    .stat.cardio { border-left-color: var(--cardio); }
+    .stat.strength { border-left-color: var(--strength); }
+
+    .stat-label { color: var(--muted); font-size: 13px; }
+    .stat-value { font-size: 22px; font-weight: 700; line-height: 1.3; }
+    .stat-value small { font-size: 14px; font-weight: 600; margin-left: 2px; }
+
+    /* V2 진행 막대 */
+    .goal-row { margin-bottom: 14px; }
+    .goal-row:last-child { margin-bottom: 0; }
+
+    .goal-text {
+      display: flex;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 4px;
+      flex-wrap: wrap;
+    }
+
+    .goal-text b { font-weight: 700; }
+
+    .bar {
+      height: 14px;
+      border-radius: 999px;
+      background: #eceef1;
+      overflow: hidden;
+    }
+
+    .bar-fill { height: 100%; border-radius: 999px; }
+    .bar-fill.cardio { background: var(--cardio); }
+    .bar-fill.strength { background: var(--strength); }
+
+    /* V3 히트맵: 왼쪽 요일 칸 + 12주 */
+    .heatmap {
+      display: grid;
+      grid-template-columns: 22px repeat(12, 1fr);
+      gap: 3px;
+      max-width: 460px;
+    }
+
+    .hm-label {
+      font-size: 11px;
+      color: var(--muted);
+      display: flex;
+      align-items: center;
+      white-space: nowrap;
+    }
+
+    .hm-month { font-size: 11px; color: var(--muted); height: 16px; white-space: nowrap; overflow: visible; }
+
+    .hm-cell {
+      aspect-ratio: 1;
+      border-radius: 4px;
+      border: 1px solid transparent;
+      cursor: pointer;
+    }
+
+    .hm-cell.none { background: #fff; border-color: var(--line); }
+    .hm-cell.future { background: transparent; cursor: default; }
+    .hm-cell.rest { background: #cfd4da; }
+    .hm-cell.flex { background: #bbf7d0; }
+    .hm-cell.cardio.l1 { background: #dbeafe; }
+    .hm-cell.cardio.l2 { background: #93c5fd; }
+    .hm-cell.cardio.l3 { background: #3b82f6; }
+    .hm-cell.cardio.l4 { background: #1d4ed8; }
+    .hm-cell.strength.l1 { background: #ffedd5; }
+    .hm-cell.strength.l2 { background: #fdba74; }
+    .hm-cell.strength.l3 { background: #f97316; }
+    .hm-cell.strength.l4 { background: #c2410c; }
+    .hm-cell.both.l1 { background: #ede9fe; }
+    .hm-cell.both.l2 { background: #c4b5fd; }
+    .hm-cell.both.l3 { background: #8b5cf6; }
+    .hm-cell.both.l4 { background: #6d28d9; }
+    .hm-cell.today { outline: 2px solid var(--text); outline-offset: 1px; }
+    .hm-cell.selected { outline: 2px solid var(--primary); outline-offset: 1px; }
+
+    .hm-info {
+      min-height: 22px;
+      margin: 10px 0 6px;
+      font-size: 14px;
+    }
+
+    .hm-legend {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px 14px;
+      font-size: 12px;
+      color: var(--muted);
+    }
+
+    .hm-legend span { display: inline-flex; align-items: center; gap: 4px; }
+    .hm-legend i { display: inline-block; width: 12px; height: 12px; border-radius: 3px; }
+
+    /* 그래프 영역 */
+    .chart-box { position: relative; height: 240px; }
+
+    .donut-wrap {
+      display: flex;
+      align-items: center;
+      gap: 16px;
+      flex-wrap: wrap;
+    }
+
+    .chart-box.donut { height: 200px; width: 200px; flex: 0 0 200px; }
+
+    .legend {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+      flex: 1 1 160px;
+    }
+
+    .legend li {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 3px 0;
+    }
+
+    .legend i { width: 12px; height: 12px; border-radius: 3px; flex: 0 0 12px; }
+    .legend .val { margin-left: auto; font-weight: 600; }
+
+    .agg-box {
+      margin: 0;
+      padding: 12px;
+      border-radius: 8px;
+      background: #f6f8fa;
+      border: 1px solid var(--line);
+      font-family: inherit;
+      font-size: 13px;
+      line-height: 1.6;
+      white-space: pre-wrap;
+      word-break: keep-all;
+    }
+
+    /* ===== 안내 메시지 (저장 실패 등) ===== */
+    #notice {
+      display: none;
+      max-width: 960px;
+      margin: 12px auto 0;
+      padding: 10px 14px;
+      border-radius: 8px;
+      background: #fff4e5;
+      color: #8a4b00;
+      border: 1px solid #ffd59e;
+    }
+
+    #notice.show { display: block; }
+
+    /* ===== 모바일 (좁은 화면) ===== */
+    @media (max-width: 480px) {
+      body { font-size: 14px; }
+      .header-inner { padding: 10px 10px 0; }
+      main { padding: 10px; }
+      .card { padding: 12px; }
+      .tab-btn { font-size: 14px; }
+      /* 종목 줄: 이름은 윗줄, 종류·버튼은 아랫줄 */
+      .ex-name { flex-basis: 100%; }
+      /* 요약 카드 2칸 */
+      .stat-grid { grid-template-columns: repeat(2, 1fr); gap: 8px; }
+      .stat-value { font-size: 20px; }
+      .chart-box.donut { margin: 0 auto; }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="header-inner">
+      <h1>운동 기록</h1>
+      <nav class="tabs" role="tablist">
+        <button class="tab-btn active" role="tab" data-tab="input" aria-selected="true">기록 입력</button>
+        <button class="tab-btn" role="tab" data-tab="list" aria-selected="false">기록 목록</button>
+        <button class="tab-btn" role="tab" data-tab="report" aria-selected="false">리포트</button>
+        <button class="tab-btn" role="tab" data-tab="settings" aria-selected="false">설정</button>
+      </nav>
+    </div>
+  </header>
+
+  <!-- 저장 실패 등 안내 메시지가 여기에 표시됨 -->
+  <div id="notice" role="alert"></div>
+
+  <main>
+    <!-- 탭 1. 기록 입력 -->
+    <section class="tab-panel active" id="tab-input" role="tabpanel">
+      <form id="log-form" class="card" novalidate>
+        <h2 id="form-title">기록 입력</h2>
+
+        <div class="field">
+          <label for="f-date">운동한 날짜</label>
+          <input type="date" id="f-date" required>
+        </div>
+
+        <div class="field">
+          <span class="label">상태</span>
+          <div class="seg">
+            <label><input type="radio" name="f-status" value="workout" checked> 운동</label>
+            <label><input type="radio" name="f-status" value="rest"> 계획된 휴식</label>
+          </div>
+        </div>
+
+        <!-- 상태가 '운동'일 때만 보이는 부분 -->
+        <div id="workout-section">
+          <div class="routine-row">
+            <select id="f-routine" aria-label="루틴 선택"></select>
+            <button type="button" class="btn" id="btn-load-routine">루틴 불러오기</button>
+          </div>
+
+          <div id="items"></div>
+          <button type="button" class="btn" id="btn-add-item">+ 운동 항목 추가</button>
+
+          <div class="field" style="margin-top:16px">
+            <label for="f-rpe">체감 강도(RPE)</label>
+            <select id="f-rpe">
+              <option value="">선택 안 함</option>
+            </select>
+            <p class="hint">1 = 아주 가벼움, 10 = 최대한 힘듦</p>
+          </div>
+        </div>
+
+        <div class="field">
+          <label for="f-memo">메모</label>
+          <textarea id="f-memo" rows="2" placeholder="자유롭게 적어 주세요 (선택)"></textarea>
+        </div>
+
+        <div id="form-error" class="form-error" role="alert"></div>
+
+        <div class="actions">
+          <button type="button" class="btn" id="btn-reset">새로 쓰기</button>
+          <button type="submit" class="btn primary">저장</button>
+        </div>
+
+        <div id="form-result" class="form-result" role="status"></div>
+      </form>
+    </section>
+
+    <!-- 탭 2. 기록 목록 -->
+    <section class="tab-panel" id="tab-list" role="tabpanel">
+      <div class="card">
+        <h2>기록 목록</h2>
+        <div class="seg" id="list-filter" role="radiogroup" aria-label="기간">
+          <label><input type="radio" name="list-range" value="week"> 이번 주</label>
+          <label><input type="radio" name="list-range" value="month"> 이번 달</label>
+          <label><input type="radio" name="list-range" value="all" checked> 전체</label>
+        </div>
+        <p id="list-count" class="hint" style="margin-top:10px"></p>
+        <div id="list-result" class="form-result" role="status"></div>
+        <div id="log-list"></div>
+      </div>
+    </section>
+
+    <!-- 탭 3. 리포트 -->
+    <section class="tab-panel" id="tab-report" role="tabpanel">
+      <!-- V1 요약 카드 -->
+      <div class="card">
+        <h2>요약</h2>
+        <div id="v1" class="stat-grid"></div>
+      </div>
+
+      <!-- V2 주간 목표 진행 바 -->
+      <div class="card">
+        <h2>이번 주 목표</h2>
+        <div id="v2"></div>
+      </div>
+
+      <!-- V3 캘린더 히트맵 -->
+      <div class="card">
+        <h2>최근 12주 달력</h2>
+        <div id="v3"></div>
+      </div>
+
+      <!-- V4 주간 추세 -->
+      <div class="card">
+        <div class="card-head">
+          <h2>주간 추세 (최근 12주)</h2>
+          <div class="seg compact" role="radiogroup" aria-label="주간 추세 종류">
+            <label><input type="radio" name="v4-kind" value="cardio" checked> 유산소</label>
+            <label><input type="radio" name="v4-kind" value="strength"> 근력</label>
+          </div>
+        </div>
+        <div class="chart-box" id="v4-box"><canvas id="v4-chart" aria-label="주간 추세 막대 그래프"></canvas></div>
+        <p class="empty" id="v4-empty" style="display:none"></p>
+      </div>
+
+      <!-- V5·V6 기간 선택 -->
+      <div class="card range-card">
+        <span class="label">아래 그래프 기간</span>
+        <div class="seg compact" role="radiogroup" aria-label="종류 비율·성장 그래프 기간">
+          <label><input type="radio" name="report-range" value="4w" checked> 최근 4주</label>
+          <label><input type="radio" name="report-range" value="12w"> 12주</label>
+          <label><input type="radio" name="report-range" value="all"> 전체</label>
+        </div>
+      </div>
+
+      <!-- V5 운동 종류 비율 -->
+      <div class="card">
+        <h2>운동 종류 비율 <span class="hint">(실제 시간 기준)</span></h2>
+        <div class="donut-wrap">
+          <div class="chart-box donut" id="v5-box"><canvas id="v5-chart" aria-label="운동 종류 비율 도넛 그래프"></canvas></div>
+          <ul class="legend" id="v5-legend"></ul>
+        </div>
+        <p class="empty" id="v5-empty" style="display:none"></p>
+      </div>
+
+      <!-- V6 종목별 성장 -->
+      <div class="card">
+        <div class="card-head">
+          <h2>종목별 성장</h2>
+          <select id="v6-ex" aria-label="근력 종목 선택"></select>
+        </div>
+        <p class="hint" id="v6-note"></p>
+        <div class="chart-box" id="v6-box"><canvas id="v6-chart" aria-label="종목별 성장 선 그래프"></canvas></div>
+        <p class="empty" id="v6-empty" style="display:none"></p>
+      </div>
+    </section>
+
+    <!-- 탭 4. 설정 -->
+    <section class="tab-panel" id="tab-settings" role="tabpanel">
+      <!-- 기록 모드 -->
+      <div class="card">
+        <h2>기록 모드</h2>
+        <div class="seg">
+          <label><input type="radio" name="s-mode" value="daily"> 매일 기록</label>
+          <label><input type="radio" name="s-mode" value="workoutOnly"> 운동한 날만 기록</label>
+        </div>
+        <p class="hint">매일 기록: 운동·휴식을 매일 적고, 빠짐없이 적은 날 수를 "연속 달성"으로 셉니다.<br>
+          운동한 날만 기록: 주간 목표를 달성한 주 수를 "연속 달성"으로 셉니다.</p>
+        <div id="msg-mode" class="form-result" role="status"></div>
+      </div>
+
+      <!-- 주간 목표 -->
+      <div class="card">
+        <h2>주간 목표</h2>
+        <div class="row-2">
+          <div class="field">
+            <label for="s-goal-min">유산소 환산 시간(분)</label>
+            <input type="number" id="s-goal-min" inputmode="numeric" min="1" step="1">
+          </div>
+          <div class="field">
+            <label for="s-goal-days">근력 운동 일수</label>
+            <input type="number" id="s-goal-days" inputmode="numeric" min="1" max="7" step="1">
+          </div>
+        </div>
+        <p class="hint">환산 시간 = 유산소 중강도 분 + 고강도 분 × 2. (WHO 권고: 주 150분 이상, 근력 주 2일 이상)</p>
+        <div class="actions"><button type="button" class="btn primary" id="btn-save-goal">목표 저장</button></div>
+        <div id="msg-goal" class="form-result" role="status"></div>
+      </div>
+
+      <!-- 종목 관리 -->
+      <div class="card">
+        <h2>종목 관리</h2>
+        <div class="add-row">
+          <input type="text" id="s-ex-name" placeholder="새 종목 이름" maxlength="30" aria-label="새 종목 이름">
+          <select id="s-ex-type" aria-label="새 종목 종류">
+            <option value="">종류 선택</option>
+            <option value="strength">근력</option>
+            <option value="cardio">유산소</option>
+            <option value="flexibility">유연성</option>
+            <option value="other">기타</option>
+          </select>
+          <button type="button" class="btn primary" id="btn-add-ex">추가</button>
+        </div>
+        <p class="hint">기록에 쓴 종목은 지우지 않고 숨깁니다. 숨긴 종목은 입력·루틴 목록에만 안 나오고, 지난 기록과 리포트에는 남습니다.</p>
+        <div id="msg-ex" class="form-result" role="status"></div>
+        <div id="ex-list"></div>
+      </div>
+
+      <!-- 루틴 관리 -->
+      <div class="card">
+        <h2>루틴 관리</h2>
+        <div id="routine-list"></div>
+        <button type="button" class="btn" id="btn-new-routine">+ 새 루틴</button>
+        <div id="routine-editor" class="item" style="display:none; margin-top:12px">
+          <div class="field">
+            <label for="s-routine-name">루틴 이름</label>
+            <input type="text" id="s-routine-name" maxlength="30" placeholder="예: 하체 루틴">
+          </div>
+          <span class="label" style="font-weight:600">종목 선택</span>
+          <div id="routine-ex-choices"></div>
+          <div class="actions" style="margin-top:12px">
+            <button type="button" class="btn" id="btn-cancel-routine">취소</button>
+            <button type="button" class="btn primary" id="btn-save-routine">루틴 저장</button>
+          </div>
+        </div>
+        <div id="msg-routine" class="form-result" role="status"></div>
+      </div>
+
+      <!-- 백업 -->
+      <div class="card">
+        <h2>백업</h2>
+        <p class="hint" style="margin-bottom:10px">모든 기록·종목·루틴·설정을 JSON 파일 하나로 저장하거나, 그 파일로 되돌립니다.</p>
+        <div class="btn-row">
+          <button type="button" class="btn" id="btn-export">JSON 내보내기</button>
+          <button type="button" class="btn" id="btn-import">JSON 가져오기</button>
+          <input type="file" id="file-import" accept=".json,application/json" style="display:none">
+        </div>
+        <div id="msg-backup" class="form-result" role="status"></div>
+      </div>
+
+      <!-- 개발용 -->
+      <div class="card">
+        <h2>개발용</h2>
+        <div class="add-row">
+          <select id="s-sample-range" aria-label="샘플 데이터 기간">
+            <option value="30">1개월 (30일)</option>
+            <option value="90" selected>3개월 (90일)</option>
+            <option value="180">6개월 (180일)</option>
+            <option value="365">12개월 (365일)</option>
+          </select>
+          <button type="button" class="btn" id="btn-sample">샘플 데이터 생성</button>
+        </div>
+        <p class="hint">샘플 데이터를 만들면 지금 데이터는 모두 지워집니다. 필요하면 먼저 내보내기로 백업하세요.</p>
+        <div class="btn-row" style="margin-top:10px">
+          <button type="button" class="btn danger" id="btn-reset-all">전체 데이터 초기화</button>
+        </div>
+        <div id="msg-dev" class="form-result" role="status"></div>
+        <p class="hint" style="margin-top:12px">저장 상태: <span id="storage-status">불러오는 중…</span></p>
+
+        <div class="field" style="margin-top:16px">
+          <label for="s-check-week">집계 확인 (손계산 비교용)</label>
+          <select id="s-check-week">
+            <option value="0">이번 주</option>
+            <option value="1">지난주</option>
+            <option value="2">2주 전</option>
+            <option value="3">3주 전</option>
+          </select>
+        </div>
+        <pre id="agg-check" class="agg-box"></pre>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    // =========================================================
+    // 저장 계층 (localStorage)
+    // =========================================================
+    const STORAGE_KEY = 'workoutTracker.v1';
+
+    // 기본 종목 목록 (SPEC 3장). 최초 실행 시 이 목록으로 종목을 만든다.
+    const DEFAULT_EXERCISES = [
+      { name: '스쿼트', type: 'strength' },
+      { name: '벤치프레스', type: 'strength' },
+      { name: '데드리프트', type: 'strength' },
+      { name: '푸시업', type: 'strength' },
+      { name: '풀업', type: 'strength' },
+      { name: '런지', type: 'strength' },
+      { name: '걷기', type: 'cardio' },
+      { name: '달리기', type: 'cardio' },
+      { name: '자전거', type: 'cardio' },
+      { name: '수영', type: 'cardio' },
+      { name: '스트레칭', type: 'flexibility' },
+      { name: '요가', type: 'flexibility' },
+      { name: '기타 운동', type: 'other' }
+    ];
+
+    // 현재 앱 데이터 (모든 화면이 이 값을 읽고 고친 뒤 saveData()로 저장한다)
+    let appData = null;
+
+    // 저장된 데이터를 읽지 못했을 때 true.
+    // 이때는 원래 데이터를 덮어쓰지 않도록 자동 저장을 막는다.
+    let storageBlocked = false;
+    // 막힌 이유: 'unavailable'(저장소 사용 불가) / 'corrupt'(데이터 손상)
+    let storageBlockReason = null;
+
+    // 겹치지 않는 id 만들기. 예: makeId('l') → "l-lq2x8k-3f9a"
+    function makeId(prefix) {
+      return prefix + '-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 6);
+    }
+
+    // 처음 실행할 때 쓰는 빈 데이터 + 기본 종목
+    function createDefaultData() {
+      return {
+        version: 1,
+        settings: {
+          mode: 'daily',
+          weekStart: 'mon',
+          weeklyGoal: { minutes: 150, strengthDays: 2 }
+        },
+        exercises: DEFAULT_EXERCISES.map(function (ex, i) {
+          return { id: 'ex' + (i + 1), name: ex.name, type: ex.type, hidden: false };
+        }),
+        routines: [],
+        logs: []
+      };
+    }
+
+    // 빠진 항목이 있으면 기본값으로 채운다. (예전 데이터나 가져온 파일 대비)
+    function normalizeData(raw) {
+      const base = createDefaultData();
+      const data = (raw && typeof raw === 'object') ? raw : {};
+      const settings = (data.settings && typeof data.settings === 'object') ? data.settings : {};
+      const goal = (settings.weeklyGoal && typeof settings.weeklyGoal === 'object') ? settings.weeklyGoal : {};
+
+      return {
+        version: 1,
+        settings: {
+          mode: settings.mode === 'workoutOnly' ? 'workoutOnly' : 'daily',
+          weekStart: 'mon',
+          weeklyGoal: {
+            minutes: Number(goal.minutes) > 0 ? Number(goal.minutes) : base.settings.weeklyGoal.minutes,
+            strengthDays: Number(goal.strengthDays) > 0 ? Number(goal.strengthDays) : base.settings.weeklyGoal.strengthDays
+          }
+        },
+        exercises: Array.isArray(data.exercises) ? data.exercises : base.exercises,
+        routines: Array.isArray(data.routines) ? data.routines : [],
+        logs: Array.isArray(data.logs) ? data.logs : []
+      };
+    }
+
+    // 저장된 데이터 불러오기. 없으면 기본 데이터를 만들어 저장한다.
+    function loadData() {
+      let text = null;
+      try {
+        text = localStorage.getItem(STORAGE_KEY);
+      } catch (err) {
+        console.warn('localStorage 읽기 실패:', err);
+        storageBlocked = true;
+        storageBlockReason = 'unavailable';
+        showNotice('브라우저 저장소를 사용할 수 없습니다. 입력한 내용이 저장되지 않으니, 브라우저 설정(쿠키·사이트 데이터 허용)을 확인해 주세요.');
+        appData = createDefaultData();
+        return appData;
+      }
+
+      // 처음 실행: 기본 데이터 생성 후 저장
+      if (text === null) {
+        appData = createDefaultData();
+        saveData();
+        return appData;
+      }
+
+      try {
+        appData = normalizeData(JSON.parse(text));
+      } catch (err) {
+        console.warn('저장된 데이터 해석 실패:', err);
+        storageBlocked = true;
+        storageBlockReason = 'corrupt';
+        showNotice('저장된 데이터를 읽지 못했습니다. 기존 데이터를 보호하기 위해 저장을 멈췄습니다. 설정 탭에서 백업 파일을 가져오거나 전체 초기화하면 다시 저장할 수 있습니다.');
+        appData = createDefaultData();
+      }
+      return appData;
+    }
+
+    // 현재 데이터를 저장. 성공하면 true, 실패하면 false.
+    function saveData() {
+      if (storageBlocked) {
+        showNotice('저장이 막혀 있어 변경 내용을 저장하지 못했습니다.');
+        return false;
+      }
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(appData));
+        return true;
+      } catch (err) {
+        console.warn('localStorage 쓰기 실패:', err);
+        showNotice('저장하지 못했습니다. 브라우저 저장 공간이 부족하거나 저장이 막혀 있을 수 있습니다.');
+        return false;
+      }
+    }
+
+    // ===== 탭 전환 =====
+    // 탭 버튼을 누르면 해당 화면만 보이게 한다.
+    function showTab(name) {
+      document.querySelectorAll('.tab-btn').forEach(function (btn) {
+        const isActive = btn.dataset.tab === name;
+        btn.classList.toggle('active', isActive);
+        btn.setAttribute('aria-selected', isActive ? 'true' : 'false');
+      });
+      document.querySelectorAll('.tab-panel').forEach(function (panel) {
+        panel.classList.toggle('active', panel.id === 'tab-' + name);
+      });
+      // 목록 탭을 열 때마다 최신 내용으로 다시 그린다.
+      if (name === 'list') {
+        document.getElementById('list-result').classList.remove('show');
+        renderList();
+      }
+      // 설정 탭을 열 때 집계 확인을 최신 기록으로 다시 계산한다.
+      if (name === 'settings') renderAggCheck();
+      // 리포트 탭을 열 때마다 최신 기록으로 다시 그린다. (화면에 보일 때 그려야 그래프 크기가 맞음)
+      if (name === 'report') renderReport();
+    }
+
+    document.querySelectorAll('.tab-btn').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        showTab(btn.dataset.tab);
+      });
+    });
+
+    // ===== 안내 메시지 표시 =====
+    // 저장 실패 등 사용자에게 알려야 할 내용을 화면 위쪽에 띄운다. (3단계부터 사용)
+    function showNotice(message) {
+      const box = document.getElementById('notice');
+      box.textContent = message;
+      box.classList.add('show');
+    }
+
+    function hideNotice() {
+      document.getElementById('notice').classList.remove('show');
+    }
+
+    // ===== 저장 상태 표시 (설정 탭) =====
+    // 저장된 종목·루틴·기록 개수를 보여 준다. 새로고침 후 숫자가 유지되는지 확인용.
+    function renderStorageStatus() {
+      const el = document.getElementById('storage-status');
+      const hiddenCount = appData.exercises.filter(function (ex) { return ex.hidden; }).length;
+      el.textContent =
+        '종목 ' + appData.exercises.length + '개' +
+        (hiddenCount ? ' (숨김 ' + hiddenCount + '개)' : '') +
+        ' · 루틴 ' + appData.routines.length + '개' +
+        ' · 기록 ' + appData.logs.length + '개' +
+        (storageBlocked ? ' — 저장 안 됨' : ' — 브라우저에 저장됨');
+    }
+
+    // =========================================================
+    // 공통 도우미
+    // =========================================================
+    const TYPE_LABELS = { strength: '근력', cardio: '유산소', flexibility: '유연성', other: '기타' };
+    const TYPE_ORDER = ['strength', 'cardio', 'flexibility', 'other'];
+    const INTENSITY_LABELS = { moderate: '중강도', vigorous: '고강도' };
+
+    // Date → 'YYYY-MM-DD' (PC 현지 시간 기준)
+    function toDateStr(d) {
+      return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+    }
+
+    // 오늘 날짜 'YYYY-MM-DD'
+    function todayStr() {
+      return toDateStr(new Date());
+    }
+
+    // 'YYYY-MM-DD' → Date (현지 시간 0시)
+    function parseDateStr(s) {
+      const p = s.split('-');
+      return new Date(Number(p[0]), Number(p[1]) - 1, Number(p[2]));
+    }
+
+    // 그 날짜가 속한 주의 월요일 'YYYY-MM-DD' (주의 시작 = 월요일)
+    function weekStartStr(dateStr) {
+      const d = parseDateStr(dateStr);
+      const diff = (d.getDay() + 6) % 7; // 월=0, 화=1, … 일=6
+      d.setDate(d.getDate() - diff);
+      return toDateStr(d);
+    }
+
+    const WEEKDAY_LABELS = ['일', '월', '화', '수', '목', '금', '토'];
+
+    // '2026-11-30' → '11/30 (월)'
+    function dateWithWeekday(dateStr) {
+      return shortDate(dateStr) + ' (' + WEEKDAY_LABELS[parseDateStr(dateStr).getDay()] + ')';
+    }
+
+    // '2026-11-20' → '11/20'
+    function shortDate(dateStr) {
+      const p = dateStr.split('-');
+      return Number(p[1]) + '/' + Number(p[2]);
+    }
+
+    // 화면에 글자를 넣을 때 HTML로 해석되지 않도록 바꾼다.
+    function escapeHtml(text) {
+      return String(text)
+        .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+    }
+
+    function findExercise(id) {
+      return appData.exercises.find(function (ex) { return ex.id === id; }) || null;
+    }
+
+    // 세트 목록을 짧은 글로. 예: "60kg × 10회, 3세트" / "맨몸 × 15회, 2세트" / "60kg×10회, 65kg×8회"
+    function describeSets(sets) {
+      if (!sets || sets.length === 0) return '';
+      const weightText = function (w) { return w > 0 ? w + 'kg' : '맨몸'; };
+      const allSame = sets.every(function (s) { return s.reps === sets[0].reps && s.weight === sets[0].weight; });
+      if (allSame) {
+        return weightText(sets[0].weight) + ' × ' + sets[0].reps + '회, ' + sets.length + '세트';
+      }
+      return sets.map(function (s) { return weightText(s.weight) + '×' + s.reps + '회'; }).join(', ');
+    }
+
+    // 운동 항목 1개를 짧은 글로. 지난 기록 표시와 저장 결과에 쓴다.
+    function describeItem(item) {
+      const ex = findExercise(item.exerciseId);
+      const parts = [];
+      if (ex && ex.type === 'strength') {
+        const setText = describeSets(item.sets);
+        if (setText) parts.push(setText);
+      }
+      parts.push(item.minutes + '분');
+      if (ex && ex.type === 'cardio') {
+        if (item.distanceKm !== null && item.distanceKm !== undefined) parts.push(item.distanceKm + 'km');
+        if (item.intensity) parts.push(INTENSITY_LABELS[item.intensity]);
+      }
+      return parts.join(' · ');
+    }
+
+    // 종목의 지난 기록: 운동한 날짜 기준 가장 최근 기록 1개 (수정 중인 기록은 제외)
+    function findLastRecord(exerciseId, excludeLogId) {
+      let best = null;
+      appData.logs.forEach(function (log) {
+        if (log.status !== 'workout' || log.id === excludeLogId) return;
+        const item = log.items.find(function (it) { return it.exerciseId === exerciseId; });
+        if (item && (!best || log.date > best.date)) {
+          best = { date: log.date, item: item };
+        }
+      });
+      return best;
+    }
+
+    // =========================================================
+    // 집계 함수 (SPEC 5장 계산 규칙)
+    // =========================================================
+
+    // 'YYYY-MM-DD'에 n일 더하기 (n이 음수면 빼기)
+    function addDays(dateStr, n) {
+      const d = parseDateStr(dateStr);
+      d.setDate(d.getDate() + n);
+      return toDateStr(d);
+    }
+
+    // 항목의 종류: 종목의 "현재" 종류로 판단. 종목을 못 찾으면 기타.
+    function itemType(item) {
+      const ex = findExercise(item.exerciseId);
+      return ex ? ex.type : 'other';
+    }
+
+    // 항목 1개의 환산 분: 유산소만. 고강도 ×2, 중강도 ×1.
+    // 강도가 없는 유산소(다른 종류에서 바꾼 종목의 지난 기록)는 중강도로 계산.
+    function itemConvertedMinutes(item) {
+      if (itemType(item) !== 'cardio') return 0;
+      const m = Number(item.minutes) || 0;
+      return item.intensity === 'vigorous' ? m * 2 : m;
+    }
+
+    // 볼륨 = Σ(횟수 × 중량)
+    function itemVolume(item) {
+      return (item.sets || []).reduce(function (sum, s) { return sum + s.reps * s.weight; }, 0);
+    }
+
+    // 추정 1RM (Epley) = 중량 × (1 + 횟수 / 30)
+    function epley1RM(weight, reps) {
+      return weight * (1 + reps / 30);
+    }
+
+    function workoutItems(log) {
+      return log && log.status === 'workout' ? log.items : [];
+    }
+
+    // 하루 기록의 환산 분 / 실제 분 / 근력 세트 수 / 근력일 여부
+    function logConvertedMinutes(log) {
+      return workoutItems(log).reduce(function (sum, it) { return sum + itemConvertedMinutes(it); }, 0);
+    }
+
+    function logRealMinutes(log) {
+      return workoutItems(log).reduce(function (sum, it) { return sum + (Number(it.minutes) || 0); }, 0);
+    }
+
+    function logStrengthSets(log) {
+      return workoutItems(log).reduce(function (sum, it) {
+        return sum + (itemType(it) === 'strength' ? (it.sets || []).length : 0);
+      }, 0);
+    }
+
+    // 근력일: strength 종목이 1개 이상 포함된 날
+    function isStrengthDay(log) {
+      return workoutItems(log).some(function (it) { return itemType(it) === 'strength'; });
+    }
+
+    // 날짜 → 기록 (하루 최대 1개)
+    function buildLogMap() {
+      const map = {};
+      appData.logs.forEach(function (l) { map[l.date] = l; });
+      return map;
+    }
+
+    // start ~ end(포함) 기간 합계
+    function rangeStats(start, end, map) {
+      const s = { start: start, end: end, workoutDays: 0, restDays: 0, convertedMinutes: 0, realMinutes: 0, strengthDays: 0, strengthSets: 0 };
+      for (let d = start; d <= end; d = addDays(d, 1)) {
+        const log = map[d];
+        if (!log) continue;
+        if (log.status === 'rest') { s.restDays++; continue; }
+        s.workoutDays++;
+        s.convertedMinutes += logConvertedMinutes(log);
+        s.realMinutes += logRealMinutes(log);
+        s.strengthSets += logStrengthSets(log);
+        if (isStrengthDay(log)) s.strengthDays++;
+      }
+      return s;
+    }
+
+    // 주간 합계 (weekStart = 월요일) + 목표 달성 여부
+    function weekStats(weekStart, map) {
+      const s = rangeStats(weekStart, addDays(weekStart, 6), map);
+      const goal = appData.settings.weeklyGoal;
+      s.goalMinutes = goal.minutes;
+      s.goalStrengthDays = goal.strengthDays;
+      s.goalMet = s.convertedMinutes >= goal.minutes && s.strengthDays >= goal.strengthDays;
+      return s;
+    }
+
+    // 이번 달 합계 (1일 ~ 오늘)
+    function monthStats(map) {
+      const today = todayStr();
+      return rangeStats(today.slice(0, 8) + '01', today, map);
+    }
+
+    // 연속 달성
+    // daily: 오늘(미기록이면 어제)부터 거꾸로, 운동 또는 휴식이 이어지는 일수
+    // workoutOnly: 지난주부터 거꾸로, 목표(환산 시간·근력일 모두) 달성 주가 이어지는 주 수 + 이번 주(달성했을 때만)
+    function calcStreak(mode, map) {
+      const today = todayStr();
+      if (mode === 'daily') {
+        let d = map[today] ? today : addDays(today, -1);
+        let count = 0;
+        while (map[d]) { count++; d = addDays(d, -1); }
+        return { value: count, unit: '일', text: count + '일 연속' };
+      }
+
+      if (appData.logs.length === 0) return { value: 0, unit: '주', text: '0주 연속' };
+      const earliest = appData.logs.reduce(function (min, l) { return l.date < min ? l.date : min; }, today);
+      const firstWeek = weekStartStr(earliest);
+      const thisWeek = weekStartStr(today);
+
+      let count = weekStats(thisWeek, map).goalMet ? 1 : 0;
+      let w = addDays(thisWeek, -7);
+      while (w >= firstWeek && weekStats(w, map).goalMet) { count++; w = addDays(w, -7); }
+      return { value: count, unit: '주', text: count + '주 연속' };
+    }
+
+    // 히트맵 진하기 단계 (SPEC 4장 V3)
+    function cardioLevel(convertedMinutes) {
+      if (convertedMinutes >= 90) return 4;
+      if (convertedMinutes >= 60) return 3;
+      if (convertedMinutes >= 30) return 2;
+      return 1;
+    }
+
+    function strengthLevel(sets) {
+      if (sets >= 16) return 4;
+      if (sets >= 11) return 3;
+      if (sets >= 6) return 2;
+      return 1; // 세트 0개인 근력 항목만 있어도 1단계
+    }
+
+    // 하루 칸의 색 종류와 단계
+    // kind: none(미기록) / rest(휴식) / cardio(파랑) / strength(주황) / both(보라) / flex(유연성·기타만, 연한 초록)
+    function dayHeat(log) {
+      if (!log) return { kind: 'none', level: 0 };
+      if (log.status === 'rest') return { kind: 'rest', level: 0 };
+      const items = workoutItems(log);
+      const hasCardio = items.some(function (it) { return itemType(it) === 'cardio'; });
+      const hasStrength = items.some(function (it) { return itemType(it) === 'strength'; });
+      const converted = logConvertedMinutes(log);
+      const sets = logStrengthSets(log);
+      const info = { convertedMinutes: converted, realMinutes: logRealMinutes(log), strengthSets: sets };
+
+      if (hasCardio && hasStrength) info.kind = 'both', info.level = Math.max(cardioLevel(converted), strengthLevel(sets));
+      else if (hasCardio) info.kind = 'cardio', info.level = cardioLevel(converted);
+      else if (hasStrength) info.kind = 'strength', info.level = strengthLevel(sets);
+      else info.kind = 'flex', info.level = 1;
+      return info;
+    }
+
+    // 최근 n주(이번 주 포함) 주별 합계, 오래된 주부터
+    function weeklySeries(n, map) {
+      const thisWeek = weekStartStr(todayStr());
+      const list = [];
+      for (let i = n - 1; i >= 0; i--) list.push(weekStats(addDays(thisWeek, -7 * i), map));
+      return list;
+    }
+
+    // 리포트 기간 선택의 시작 날짜. 최근 4주 / 12주 = 이번 주 포함 4주 / 12주(월요일 기준). 전체면 null.
+    function reportRangeStart(key) {
+      const thisWeek = weekStartStr(todayStr());
+      if (key === '4w') return addDays(thisWeek, -7 * 3);
+      if (key === '12w') return addDays(thisWeek, -7 * 11);
+      return null;
+    }
+
+    // 운동 종류별 실제 시간 (V5)
+    function typeShare(start) {
+      const result = { strength: 0, cardio: 0, flexibility: 0, other: 0 };
+      appData.logs.forEach(function (log) {
+        if (start && log.date < start) return;
+        workoutItems(log).forEach(function (it) { result[itemType(it)] += Number(it.minutes) || 0; });
+      });
+      return result;
+    }
+
+    // 근력 종목 성장 (V6)
+    // 모든 기록의 세트 중량이 0이면 맨몸 종목 → 날짜별 최고 횟수
+    // 아니면 날짜별 최고 중량과 추정 1RM (중량 0 세트는 제외)
+    function strengthProgress(exerciseId, start) {
+      const entries = [];
+      appData.logs.forEach(function (log) {
+        workoutItems(log).forEach(function (it) {
+          if (it.exerciseId === exerciseId && it.sets && it.sets.length) entries.push({ date: log.date, sets: it.sets });
+        });
+      });
+      const bodyweight = !entries.some(function (e) { return e.sets.some(function (s) { return s.weight > 0; }); });
+
+      const points = [];
+      entries
+        .filter(function (e) { return !start || e.date >= start; })
+        .sort(function (a, b) { return a.date < b.date ? -1 : 1; })
+        .forEach(function (e) {
+          if (bodyweight) {
+            points.push({ date: e.date, maxReps: Math.max.apply(null, e.sets.map(function (s) { return s.reps; })) });
+            return;
+          }
+          const weighted = e.sets.filter(function (s) { return s.weight > 0; });
+          if (weighted.length === 0) return;
+          points.push({
+            date: e.date,
+            maxWeight: Math.max.apply(null, weighted.map(function (s) { return s.weight; })),
+            est1RM: Math.round(Math.max.apply(null, weighted.map(function (s) { return epley1RM(s.weight, s.reps); })) * 10) / 10
+          });
+        });
+      return { bodyweight: bodyweight, points: points };
+    }
+
+    // =========================================================
+    // 탭 1. 기록 입력
+    // =========================================================
+
+    // 수정 중인 기록의 id. 새 기록이면 null. (5단계 '수정'에서 사용)
+    let editingLogId = null;
+
+    // 입력 중인 운동 항목들. 화면은 이 값을 보고 그린다.
+    // 숫자 칸은 입력한 글자 그대로(문자열) 들고 있다가, 저장할 때 숫자로 바꾼다.
+    let formItems = [];
+
+    function newFormItem(exerciseId) {
+      return { uid: makeId('i'), exerciseId: exerciseId || '', minutes: '', intensity: '', distanceKm: '', sets: [] };
+    }
+
+    function newFormSet(prev) {
+      // 편의를 위해 바로 앞 세트의 값을 복사해서 시작한다.
+      return { reps: prev ? prev.reps : '', weight: prev ? prev.weight : '' };
+    }
+
+    function getStatus() {
+      return document.querySelector('input[name="f-status"]:checked').value;
+    }
+
+    // 종목 드롭다운 HTML. 숨긴 종목은 빼되, 이미 선택된 종목이면(수정할 때) 보여 준다.
+    function exerciseOptionsHtml(selectedId) {
+      let html = '<option value="">종목 선택</option>';
+      TYPE_ORDER.forEach(function (type) {
+        const list = appData.exercises.filter(function (ex) {
+          return ex.type === type && (!ex.hidden || ex.id === selectedId);
+        });
+        if (list.length === 0) return;
+        html += '<optgroup label="' + TYPE_LABELS[type] + '">';
+        list.forEach(function (ex) {
+          html += '<option value="' + escapeHtml(ex.id) + '"' + (ex.id === selectedId ? ' selected' : '') + '>' +
+            escapeHtml(ex.name) + (ex.hidden ? ' (숨김)' : '') + '</option>';
+        });
+        html += '</optgroup>';
+      });
+      return html;
+    }
+
+    // 운동 항목 전체를 다시 그린다. (항목·세트 추가/삭제, 종목 변경 때)
+    function renderItems() {
+      const box = document.getElementById('items');
+      box.innerHTML = formItems.map(function (item, index) {
+        const ex = findExercise(item.exerciseId);
+        const type = ex ? ex.type : null;
+        let html = '<div class="item" data-uid="' + item.uid + '">';
+        html += '<div class="item-head"><span>운동 ' + (index + 1) + '</span>' +
+          '<button type="button" class="btn small danger" data-action="remove-item">삭제</button></div>';
+
+        html += '<select data-field="exerciseId" aria-label="종목">' + exerciseOptionsHtml(item.exerciseId) + '</select>';
+
+        // 지난 기록
+        if (ex) {
+          const last = findLastRecord(ex.id, editingLogId);
+          html += '<p class="last-record">' + (last
+            ? '지난 기록 (' + shortDate(last.date) + '): ' + escapeHtml(describeItem(last.item))
+            : '지난 기록 없음') + '</p>';
+        }
+
+        if (ex) {
+          html += '<div class="row-2">';
+          html += '<div class="field"><label>시간(분)</label>' +
+            '<input type="number" inputmode="numeric" min="1" step="1" data-field="minutes" aria-label="시간(분)" value="' + escapeHtml(item.minutes) + '"></div>';
+          if (type === 'cardio') {
+            html += '<div class="field"><label>거리(km, 선택)</label>' +
+              '<input type="number" inputmode="decimal" min="0" step="0.1" data-field="distanceKm" aria-label="거리(km)" value="' + escapeHtml(item.distanceKm) + '"></div>';
+          }
+          html += '</div>';
+        }
+
+        // 유산소: 강도
+        if (type === 'cardio') {
+          html += '<div class="field"><span class="label">강도</span><div class="seg">' +
+            ['moderate', 'vigorous'].map(function (v) {
+              return '<label><input type="radio" name="int-' + item.uid + '" value="' + v + '" data-field="intensity"' +
+                (item.intensity === v ? ' checked' : '') + '> ' + INTENSITY_LABELS[v] + '</label>';
+            }).join('') +
+            '</div><p class="hint">중강도: 대화 가능 / 고강도: 말하기 어려움</p></div>';
+        }
+
+        // 근력: 세트
+        if (type === 'strength') {
+          html += '<div class="field"><span class="label">세트</span>';
+          if (item.sets.length > 0) {
+            html += '<div class="set-row set-head"><span></span><span>횟수</span><span>중량(kg)</span><span></span></div>';
+          }
+          item.sets.forEach(function (s, si) {
+            html += '<div class="set-row" data-set="' + si + '">' +
+              '<span>' + (si + 1) + '세트</span>' +
+              '<input type="number" inputmode="numeric" min="1" step="1" data-field="reps" aria-label="' + (si + 1) + '세트 횟수" value="' + escapeHtml(s.reps) + '">' +
+              '<input type="number" inputmode="decimal" min="0" step="0.5" data-field="weight" placeholder="0" aria-label="' + (si + 1) + '세트 중량" value="' + escapeHtml(s.weight) + '">' +
+              '<button type="button" class="btn icon" data-action="remove-set" aria-label="' + (si + 1) + '세트 삭제">✕</button>' +
+              '</div>';
+          });
+          html += '<button type="button" class="btn small" data-action="add-set">+ 세트 추가</button>' +
+            '<p class="hint">맨몸 운동은 중량을 비우거나 0으로 두세요.</p></div>';
+        }
+
+        html += '</div>';
+        return html;
+      }).join('');
+    }
+
+    // 운동 항목 칸에 입력하면 formItems 값을 바로 고친다.
+    function onItemsInput(e) {
+      const el = e.target;
+      const field = el.dataset.field;
+      if (!field) return;
+      const itemEl = el.closest('.item');
+      const item = formItems.find(function (it) { return it.uid === itemEl.dataset.uid; });
+      if (!item) return;
+
+      const setEl = el.closest('.set-row');
+      if (setEl) {
+        item.sets[Number(setEl.dataset.set)][field] = el.value;
+        return;
+      }
+
+      item[field] = el.value;
+
+      // 종목이 바뀌면 그 종목에 맞는 칸으로 다시 그린다.
+      if (field === 'exerciseId') {
+        const ex = findExercise(item.exerciseId);
+        if (!ex || ex.type !== 'cardio') { item.intensity = ''; item.distanceKm = ''; }
+        if (!ex || ex.type !== 'strength') { item.sets = []; }
+        if (ex && ex.type === 'strength' && item.sets.length === 0) { item.sets.push(newFormSet(null)); }
+        renderItems();
+      }
+    }
+
+    // 운동 항목 안의 버튼(삭제, 세트 추가/삭제)
+    function onItemsClick(e) {
+      const btn = e.target.closest('button[data-action]');
+      if (!btn) return;
+      const itemEl = btn.closest('.item');
+      const item = formItems.find(function (it) { return it.uid === itemEl.dataset.uid; });
+      if (!item) return;
+
+      if (btn.dataset.action === 'remove-item') {
+        formItems = formItems.filter(function (it) { return it !== item; });
+      } else if (btn.dataset.action === 'add-set') {
+        item.sets.push(newFormSet(item.sets[item.sets.length - 1]));
+      } else if (btn.dataset.action === 'remove-set') {
+        item.sets.splice(Number(btn.closest('.set-row').dataset.set), 1);
+      }
+      renderItems();
+    }
+
+    // 상태(운동/휴식)에 따라 운동 항목 부분을 보이거나 숨긴다.
+    function updateStatusView() {
+      document.getElementById('workout-section').style.display = getStatus() === 'workout' ? '' : 'none';
+    }
+
+    // 루틴 드롭다운 채우기
+    function renderRoutineOptions() {
+      const sel = document.getElementById('f-routine');
+      const btn = document.getElementById('btn-load-routine');
+      if (appData.routines.length === 0) {
+        sel.innerHTML = '<option value="">저장된 루틴 없음</option>';
+        sel.disabled = true;
+        btn.disabled = true;
+        return;
+      }
+      sel.disabled = false;
+      btn.disabled = false;
+      sel.innerHTML = '<option value="">루틴 선택</option>' + appData.routines.map(function (r) {
+        return '<option value="' + escapeHtml(r.id) + '">' + escapeHtml(r.name) + '</option>';
+      }).join('');
+    }
+
+    // 루틴 불러오기: 루틴의 종목들로 운동 항목을 채운다. (숨긴 종목은 제외)
+    function loadRoutine() {
+      const routine = appData.routines.find(function (r) { return r.id === document.getElementById('f-routine').value; });
+      if (!routine) { alert('불러올 루틴을 선택해 주세요.'); return; }
+
+      const hasInput = formItems.some(function (it) { return it.exerciseId; });
+      if (hasInput && !confirm('지금 입력한 운동 항목을 지우고 "' + routine.name + '" 루틴으로 채울까요?')) return;
+
+      formItems = routine.exerciseIds
+        .map(findExercise)
+        .filter(function (ex) { return ex && !ex.hidden; })
+        .map(function (ex) {
+          const it = newFormItem(ex.id);
+          if (ex.type === 'strength') it.sets.push(newFormSet(null));
+          return it;
+        });
+      if (formItems.length === 0) formItems.push(newFormItem());
+      renderItems();
+    }
+
+    // 폼을 새 기록 상태로 되돌린다.
+    function resetForm() {
+      editingLogId = null;
+      document.getElementById('form-title').textContent = '기록 입력';
+      document.getElementById('btn-reset').textContent = '새로 쓰기';
+      const dateInput = document.getElementById('f-date');
+      dateInput.max = todayStr();
+      dateInput.value = todayStr();
+      document.querySelector('input[name="f-status"][value="workout"]').checked = true;
+      document.getElementById('f-rpe').value = '';
+      document.getElementById('f-memo').value = '';
+      formItems = [newFormItem()];
+      hideFormMessages();
+      updateStatusView();
+      renderRoutineOptions();
+      renderItems();
+    }
+
+    function hideFormMessages() {
+      document.getElementById('form-error').classList.remove('show');
+      document.getElementById('form-result').classList.remove('show');
+    }
+
+    function showFormErrors(errors) {
+      const box = document.getElementById('form-error');
+      box.innerHTML = '입력을 확인해 주세요.<ul>' + errors.map(function (m) { return '<li>' + escapeHtml(m) + '</li>'; }).join('') + '</ul>';
+      box.classList.add('show');
+      box.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
+
+    // 입력값을 검사하고, 문제가 없으면 저장할 기록(log) 객체를 만든다.
+    // 반환: { errors: [...], log: {...} }
+    function buildLogFromForm() {
+      const errors = [];
+      const date = document.getElementById('f-date').value;
+      const status = getStatus();
+
+      if (!date) errors.push('날짜를 입력해 주세요.');
+      else if (date > todayStr()) errors.push('미래 날짜는 입력할 수 없습니다.');
+
+      const items = [];
+      if (status === 'workout') {
+        if (formItems.length === 0) errors.push('운동 항목을 1개 이상 추가해 주세요.');
+
+        formItems.forEach(function (fi, idx) {
+          const label = '운동 ' + (idx + 1);
+          const ex = findExercise(fi.exerciseId);
+          if (!ex) { errors.push(label + ': 종목을 선택해 주세요.'); return; }
+
+          const minutes = Number(fi.minutes);
+          if (fi.minutes === '' || !Number.isInteger(minutes) || minutes < 1 || minutes > 1440) {
+            errors.push(label + ' (' + ex.name + '): 시간을 1~1440분 사이 정수로 입력해 주세요.');
+          }
+
+          const item = { exerciseId: ex.id, minutes: minutes, intensity: null, sets: [], distanceKm: null };
+
+          if (ex.type === 'cardio') {
+            if (!fi.intensity) errors.push(label + ' (' + ex.name + '): 강도(중강도/고강도)를 선택해 주세요.');
+            item.intensity = fi.intensity || null;
+            if (fi.distanceKm !== '') {
+              const km = Number(fi.distanceKm);
+              if (!(km >= 0)) errors.push(label + ' (' + ex.name + '): 거리는 0 이상 숫자로 입력해 주세요.');
+              item.distanceKm = km;
+            }
+          }
+
+          if (ex.type === 'strength') {
+            fi.sets.forEach(function (s, si) {
+              // 횟수와 중량이 모두 빈 세트는 없는 것으로 본다.
+              if (s.reps === '' && s.weight === '') return;
+              const reps = Number(s.reps);
+              const weight = s.weight === '' ? 0 : Number(s.weight);
+              if (!Number.isInteger(reps) || reps < 1) errors.push(label + ' (' + ex.name + ') ' + (si + 1) + '세트: 횟수를 1 이상 정수로 입력해 주세요.');
+              if (!(weight >= 0)) errors.push(label + ' (' + ex.name + ') ' + (si + 1) + '세트: 중량은 0 이상 숫자로 입력해 주세요.');
+              item.sets.push({ reps: reps, weight: weight });
+            });
+          }
+
+          items.push(item);
+        });
+      }
+
+      const rpeValue = document.getElementById('f-rpe').value;
+      const log = {
+        id: editingLogId || makeId('l'),
+        date: date,
+        status: status,
+        items: status === 'workout' ? items : [],
+        rpe: status === 'workout' && rpeValue ? Number(rpeValue) : null,
+        memo: document.getElementById('f-memo').value.trim()
+      };
+      return { errors: errors, log: log };
+    }
+
+    // 저장 버튼
+    function onSubmit(e) {
+      e.preventDefault();
+      hideFormMessages();
+
+      const result = buildLogFromForm();
+      if (result.errors.length > 0) { showFormErrors(result.errors); return; }
+      const log = result.log;
+
+      // 같은 날짜에 다른 기록이 이미 있으면 덮어쓸지 확인
+      const sameDay = appData.logs.find(function (l) { return l.date === log.date && l.id !== log.id; });
+      if (sameDay && !confirm(shortDate(log.date) + '에 이미 기록이 있습니다. 새 내용으로 덮어쓸까요?')) return;
+
+      // 저장에 실패하면 원래대로 되돌릴 수 있게 이전 목록을 보관
+      const previousLogs = appData.logs;
+      appData.logs = appData.logs.filter(function (l) { return l.id !== log.id && l.date !== log.date; });
+      appData.logs.push(log);
+
+      if (!saveData()) {
+        appData.logs = previousLogs;
+        return;
+      }
+
+      // 저장 결과 안내
+      const summary = log.status === 'rest'
+        ? '계획된 휴식'
+        : log.items.map(function (it) {
+            const ex = findExercise(it.exerciseId);
+            return (ex ? ex.name : '?') + ' (' + describeItem(it) + ')';
+          }).join(', ');
+
+      const wasEditing = editingLogId !== null;
+      const message = (wasEditing ? '수정했습니다 — ' : '저장했습니다 — ') + shortDate(log.date) + ' · ' + summary;
+      resetForm();
+      renderStorageStatus();
+
+      if (wasEditing) {
+        // 목록에서 '수정'으로 들어온 경우: 저장 후 목록으로 돌아간다.
+        showTab('list');
+        showListMessage(message);
+      } else {
+        const box = document.getElementById('form-result');
+        box.textContent = message;
+        box.classList.add('show');
+      }
+    }
+
+    // 입력 폼에 무언가 입력되어 있는지 (다른 기록을 불러오기 전에 확인용)
+    function formHasInput() {
+      if (editingLogId !== null) return true;
+      if (document.getElementById('f-memo').value.trim() !== '') return true;
+      if (document.getElementById('f-rpe').value !== '') return true;
+      if (getStatus() === 'rest') return true;
+      return formItems.some(function (it) { return it.exerciseId || it.minutes !== ''; });
+    }
+
+    // 저장된 기록을 입력 폼에 채운다. (수정)
+    function loadLogIntoForm(log) {
+      resetForm();
+      editingLogId = log.id;
+      document.getElementById('form-title').textContent = '기록 수정 — ' + dateWithWeekday(log.date);
+      document.getElementById('btn-reset').textContent = '수정 취소';
+      document.getElementById('f-date').value = log.date;
+      document.querySelector('input[name="f-status"][value="' + log.status + '"]').checked = true;
+      document.getElementById('f-rpe').value = log.rpe ? String(log.rpe) : '';
+      document.getElementById('f-memo').value = log.memo || '';
+
+      formItems = log.items.map(function (it) {
+        const fi = newFormItem(it.exerciseId);
+        fi.minutes = String(it.minutes);
+        fi.intensity = it.intensity || '';
+        fi.distanceKm = (it.distanceKm === null || it.distanceKm === undefined) ? '' : String(it.distanceKm);
+        fi.sets = (it.sets || []).map(function (s) { return { reps: String(s.reps), weight: String(s.weight) }; });
+        return fi;
+      });
+      if (formItems.length === 0) formItems.push(newFormItem());
+
+      updateStatusView();
+      renderItems();
+    }
+
+    // =========================================================
+    // 탭 2. 기록 목록
+    // =========================================================
+
+    // 기간 필터의 시작 날짜. 전체면 null.
+    function listRangeStart(range) {
+      const today = todayStr();
+      if (range === 'week') return weekStartStr(today);
+      if (range === 'month') return today.slice(0, 8) + '01';
+      return null;
+    }
+
+    function renderList() {
+      const range = document.querySelector('input[name="list-range"]:checked').value;
+      const start = listRangeStart(range);
+      const logs = appData.logs
+        .filter(function (l) { return !start || l.date >= start; })
+        .sort(function (a, b) { return a.date < b.date ? 1 : a.date > b.date ? -1 : 0; });
+
+      const box = document.getElementById('log-list');
+      const count = document.getElementById('list-count');
+
+      if (logs.length === 0) {
+        count.textContent = '';
+        box.innerHTML = '<p class="empty">' + (appData.logs.length === 0
+          ? '아직 기록이 없습니다.'
+          : '이 기간에는 기록이 없습니다.') + '</p>';
+        return;
+      }
+
+      count.textContent = '기록 ' + logs.length + '개';
+      box.innerHTML = logs.map(function (log) {
+        const isRest = log.status === 'rest';
+        const total = log.items.reduce(function (sum, it) { return sum + (Number(it.minutes) || 0); }, 0);
+        const summary = isRest
+          ? (log.memo ? escapeHtml(log.memo) : '쉬는 날')
+          : log.items.map(function (it) {
+              const ex = findExercise(it.exerciseId);
+              return escapeHtml(ex ? ex.name : '(알 수 없는 종목)');
+            }).join(', ');
+
+        return '<div class="log-row" data-id="' + escapeHtml(log.id) + '">' +
+          '<div class="log-top">' +
+            '<span class="log-date">' + dateWithWeekday(log.date) + '</span>' +
+            '<span class="badge ' + (isRest ? 'rest">휴식' : 'workout">운동') + '</span>' +
+            '<span class="log-total">' + (isRest ? '-' : '총 ' + total + '분') + '</span>' +
+          '</div>' +
+          '<p class="log-summary">' + summary + '</p>' +
+          '<div class="log-actions">' +
+            '<button type="button" class="btn small" data-action="edit">수정</button>' +
+            '<button type="button" class="btn small danger" data-action="delete">삭제</button>' +
+          '</div>' +
+        '</div>';
+      }).join('');
+    }
+
+    function showListMessage(message) {
+      const box = document.getElementById('list-result');
+      box.textContent = message;
+      box.classList.add('show');
+    }
+
+    function onListClick(e) {
+      const btn = e.target.closest('button[data-action]');
+      if (!btn) return;
+      const id = btn.closest('.log-row').dataset.id;
+      const log = appData.logs.find(function (l) { return l.id === id; });
+      if (!log) return;
+
+      if (btn.dataset.action === 'edit') {
+        if (editingLogId !== log.id && formHasInput() &&
+            !confirm('기록 입력 탭에 입력 중인 내용이 있습니다. 지우고 ' + shortDate(log.date) + ' 기록을 불러올까요?')) return;
+        loadLogIntoForm(log);
+        showTab('input');
+        window.scrollTo(0, 0);
+        return;
+      }
+
+      if (btn.dataset.action === 'delete') {
+        if (!confirm(dateWithWeekday(log.date) + ' 기록을 삭제할까요?\n삭제하면 되돌릴 수 없습니다.')) return;
+        const previousLogs = appData.logs;
+        appData.logs = appData.logs.filter(function (l) { return l.id !== id; });
+        if (!saveData()) { appData.logs = previousLogs; return; }
+        // 지금 수정 중이던 기록을 지웠다면 입력 폼도 비운다.
+        if (editingLogId === id) resetForm();
+        renderList();
+        renderStorageStatus();
+        showListMessage('삭제했습니다 — ' + dateWithWeekday(log.date));
+      }
+    }
+
+    function setupListTab() {
+      document.querySelectorAll('input[name="list-range"]').forEach(function (r) {
+        r.addEventListener('change', function () {
+          document.getElementById('list-result').classList.remove('show');
+          renderList();
+        });
+      });
+      document.getElementById('log-list').addEventListener('click', onListClick);
+    }
+
+    function setupInputTab() {
+      // RPE 1~10 선택지
+      const rpe = document.getElementById('f-rpe');
+      for (let i = 1; i <= 10; i++) {
+        rpe.insertAdjacentHTML('beforeend', '<option value="' + i + '">' + i + '</option>');
+      }
+
+      document.querySelectorAll('input[name="f-status"]').forEach(function (r) {
+        r.addEventListener('change', updateStatusView);
+      });
+      const itemsBox = document.getElementById('items');
+      itemsBox.addEventListener('input', onItemsInput);
+      itemsBox.addEventListener('change', onItemsInput);
+      itemsBox.addEventListener('click', onItemsClick);
+
+      document.getElementById('btn-add-item').addEventListener('click', function () {
+        formItems.push(newFormItem());
+        renderItems();
+      });
+      document.getElementById('btn-load-routine').addEventListener('click', loadRoutine);
+      document.getElementById('btn-reset').addEventListener('click', function () {
+        const msg = editingLogId !== null
+          ? '수정을 취소할까요? 바꾼 내용은 저장되지 않습니다.'
+          : '입력한 내용을 지우고 새로 쓸까요?';
+        if (confirm(msg)) resetForm();
+      });
+      document.getElementById('log-form').addEventListener('submit', onSubmit);
+
+      resetForm();
+    }
+
+    // =========================================================
+    // 탭 3. 리포트
+    // =========================================================
+    const NO_DATA_TEXT = '아직 기록이 없습니다';
+    const COLORS = { cardio: '#2563eb', strength: '#ea580c', flexibility: '#22c55e', other: '#9ca3af' };
+    const charts = {}; // 만든 Chart.js 그래프 (다시 그릴 때 지우기 위해 보관)
+
+    function chartAvailable() {
+      return typeof Chart !== 'undefined';
+    }
+
+    function destroyChart(key) {
+      if (charts[key]) { charts[key].destroy(); delete charts[key]; }
+    }
+
+    // 그래프 대신 안내 문구를 보이거나, 다시 그래프를 보이게 한다.
+    function showChartOrMessage(prefix, message) {
+      document.getElementById(prefix + '-box').style.display = message ? 'none' : '';
+      const empty = document.getElementById(prefix + '-empty');
+      empty.style.display = message ? '' : 'none';
+      empty.textContent = message || '';
+    }
+
+    function libraryMissingText() {
+      return '그래프 도구를 불러오지 못했습니다. 인터넷 연결을 확인한 뒤 새로고침해 주세요.';
+    }
+
+    function renderReport() {
+      const map = buildLogMap();
+      renderV1(map);
+      renderV2(map);
+      renderV3(map);
+      renderV4(map);
+      renderV5();
+      renderV6();
+    }
+
+    // ----- V1 요약 카드 6개 -----
+    function renderV1(map) {
+      const week = weekStats(weekStartStr(todayStr()), map);
+      const month = monthStats(map);
+      const streak = calcStreak(appData.settings.mode, map);
+      const streakLabel = appData.settings.mode === 'daily' ? '연속 기록' : '연속 목표 달성';
+
+      const card = function (cls, label, value, unit) {
+        return '<div class="stat ' + cls + '"><div class="stat-label">' + label + '</div>' +
+          '<div class="stat-value">' + value + '<small>' + unit + '</small></div></div>';
+      };
+
+      document.getElementById('v1').innerHTML =
+        card('', '이번 주 운동일', week.workoutDays, '일') +
+        card('', streakLabel, streak.value, streak.unit + ' 연속') +
+        card('cardio', '유산소 · 이번 주 환산', week.convertedMinutes, '분') +
+        card('cardio', '유산소 · 이번 달 환산', month.convertedMinutes, '분') +
+        card('strength', '근력 · 이번 주', week.strengthDays, '일') +
+        card('strength', '근력 · 이번 달', month.strengthDays, '일');
+    }
+
+    // ----- V2 주간 목표 진행 바 -----
+    function renderV2(map) {
+      const week = weekStats(weekStartStr(todayStr()), map);
+      const row = function (cls, title, now, goal, unit) {
+        const pct = goal > 0 ? Math.round(now / goal * 100) : 0;
+        return '<div class="goal-row">' +
+          '<div class="goal-text"><span>' + title + '</span><span><b>' + now + '</b> / ' + goal + unit + ' (' + pct + '%)' +
+          (pct >= 100 ? ' ✔ 달성' : '') + '</span></div>' +
+          '<div class="bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + Math.min(pct, 100) + '" aria-label="' + title + '">' +
+          '<div class="bar-fill ' + cls + '" style="width:' + Math.min(pct, 100) + '%"></div></div></div>';
+      };
+      document.getElementById('v2').innerHTML =
+        row('cardio', '유산소 환산 시간', week.convertedMinutes, week.goalMinutes, '분') +
+        row('strength', '근력 운동 일수', week.strengthDays, week.goalStrengthDays, '일') +
+        '<p class="hint">' + dateWithWeekday(week.start) + ' ~ ' + dateWithWeekday(week.end) + ' 기준</p>';
+    }
+
+    // ----- V3 캘린더 히트맵 (최근 12주, 가로=주, 세로=요일) -----
+    function heatDescription(dateStr, log) {
+      const head = dateWithWeekday(dateStr) + ' · ';
+      if (!log) return head + '미기록';
+      if (log.status === 'rest') return head + '계획된 휴식';
+      const h = dayHeat(log);
+      const parts = ['실제 ' + h.realMinutes + '분'];
+      if (h.kind === 'cardio' || h.kind === 'both') parts.push('유산소 환산 ' + h.convertedMinutes + '분');
+      if (h.kind === 'strength' || h.kind === 'both') parts.push('근력 ' + h.strengthSets + '세트');
+      return head + parts.join(' · ');
+    }
+
+    function renderV3(map) {
+      const box = document.getElementById('v3');
+      if (appData.logs.length === 0) {
+        box.innerHTML = '<p class="empty">' + NO_DATA_TEXT + '</p>';
+        return;
+      }
+
+      const today = todayStr();
+      const firstWeek = addDays(weekStartStr(today), -7 * 11);
+      let html = '<div class="heatmap">';
+
+      // 첫 줄: 달 표시 (그 주에 1일이 있으면 "N월")
+      html += '<div></div>';
+      for (let c = 0; c < 12; c++) {
+        const ws = addDays(firstWeek, c * 7);
+        let label = '';
+        for (let k = 0; k < 7; k++) {
+          const d = addDays(ws, k);
+          if (d.slice(8) === '01' || (c === 0 && k === 0)) { label = Number(d.slice(5, 7)) + '월'; break; }
+        }
+        html += '<div class="hm-month">' + label + '</div>';
+      }
+
+      // 요일별 줄 (월~일)
+      for (let r = 0; r < 7; r++) {
+        html += '<div class="hm-label">' + (r % 2 === 0 ? ['월', '화', '수', '목', '금', '토', '일'][r] : '') + '</div>';
+        for (let c = 0; c < 12; c++) {
+          const d = addDays(firstWeek, c * 7 + r);
+          if (d > today) { html += '<div class="hm-cell future"></div>'; continue; }
+          const h = dayHeat(map[d]);
+          const cls = 'hm-cell ' + h.kind + (h.level ? ' l' + h.level : '') + (d === today ? ' today' : '');
+          const desc = heatDescription(d, map[d]);
+          html += '<div class="' + cls + '" data-date="' + d + '" title="' + escapeHtml(desc) + '" tabindex="0" aria-label="' + escapeHtml(desc) + '"></div>';
+        }
+      }
+      html += '</div>';
+
+      html += '<p class="hm-info" id="hm-info">칸에 마우스를 올리거나 눌러 보세요.</p>';
+      html += '<div class="hm-legend">' +
+        '<span><i style="background:#3b82f6"></i>유산소</span>' +
+        '<span><i style="background:#f97316"></i>근력</span>' +
+        '<span><i style="background:#8b5cf6"></i>둘 다</span>' +
+        '<span><i style="background:#bbf7d0"></i>유연성·기타</span>' +
+        '<span><i style="background:#cfd4da"></i>휴식</span>' +
+        '<span><i style="background:#fff;border:1px solid #e3e6ea"></i>미기록</span>' +
+        '<span>진할수록 많이 함</span>' +
+        '</div>';
+      box.innerHTML = html;
+    }
+
+    // 히트맵 칸에 마우스를 올리거나 누르면 아래에 날짜·시간을 보여 준다. (휴대폰은 누르기)
+    function onHeatmapPoint(e) {
+      const cell = e.target.closest('.hm-cell[data-date]');
+      if (!cell) return;
+      const info = document.getElementById('hm-info');
+      if (!info) return;
+      document.querySelectorAll('.hm-cell.selected').forEach(function (c) { c.classList.remove('selected'); });
+      cell.classList.add('selected');
+      info.textContent = heatDescription(cell.dataset.date, appData.logs.find(function (l) { return l.date === cell.dataset.date; }));
+    }
+
+    // ----- V4 주간 추세 막대 그래프 -----
+    function renderV4(map) {
+      destroyChart('v4');
+      if (appData.logs.length === 0) { showChartOrMessage('v4', NO_DATA_TEXT); return; }
+      if (!chartAvailable()) { showChartOrMessage('v4', libraryMissingText()); return; }
+
+      const kind = document.querySelector('input[name="v4-kind"]:checked').value;
+      const series = weeklySeries(12, map);
+      const isCardio = kind === 'cardio';
+      const values = series.map(function (w) { return isCardio ? w.convertedMinutes : w.strengthDays; });
+      if (values.every(function (v) { return v === 0; })) {
+        showChartOrMessage('v4', '최근 12주에 ' + (isCardio ? '유산소' : '근력') + ' 기록이 없습니다');
+        return;
+      }
+      showChartOrMessage('v4', null);
+
+      const goal = isCardio ? appData.settings.weeklyGoal.minutes : appData.settings.weeklyGoal.strengthDays;
+      const unit = isCardio ? '분' : '일';
+      charts.v4 = new Chart(document.getElementById('v4-chart'), {
+        data: {
+          labels: series.map(function (w) { return shortDate(w.start); }),
+          datasets: [
+            {
+              type: 'bar',
+              label: isCardio ? '유산소 환산 시간(분)' : '근력 운동 일수',
+              data: values,
+              backgroundColor: series.map(function (w) {
+                return (isCardio ? w.convertedMinutes : w.strengthDays) >= goal
+                  ? (isCardio ? COLORS.cardio : COLORS.strength)
+                  : (isCardio ? '#93c5fd' : '#fdba74');
+              }),
+              borderRadius: 4,
+              order: 2
+            },
+            {
+              type: 'line',
+              label: '목표 (' + goal + unit + ')',
+              data: series.map(function () { return goal; }),
+              borderColor: '#6b7280',
+              borderDash: [6, 4],
+              borderWidth: 1.5,
+              pointRadius: 0,
+              order: 1
+            }
+          ]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: {
+            legend: { position: 'bottom', labels: { boxWidth: 12 } },
+            tooltip: {
+              callbacks: {
+                title: function (items) { return series[items[0].dataIndex].start.slice(5).replace('-', '/') + ' 주 (월요일 시작)'; },
+                label: function (item) { return item.dataset.label + ': ' + item.parsed.y + unit; }
+              }
+            }
+          },
+          scales: {
+            y: { beginAtZero: true, suggestedMax: isCardio ? undefined : 7, ticks: { precision: 0 } },
+            x: { grid: { display: false } }
+          }
+        }
+      });
+    }
+
+    // ----- V5 운동 종류 비율 도넛 -----
+    function renderV5() {
+      destroyChart('v5');
+      const legend = document.getElementById('v5-legend');
+      const start = reportRangeStart(document.querySelector('input[name="report-range"]:checked').value);
+      const share = typeShare(start);
+      const total = TYPE_ORDER.reduce(function (s, t) { return s + share[t]; }, 0);
+
+      if (total === 0) {
+        legend.style.display = 'none';
+        showChartOrMessage('v5', appData.logs.length === 0 ? NO_DATA_TEXT : '이 기간에는 운동 기록이 없습니다');
+        return;
+      }
+      legend.style.display = '';
+      legend.innerHTML = TYPE_ORDER.map(function (t) {
+        const pct = Math.round(share[t] / total * 100);
+        return '<li><i style="background:' + COLORS[t] + '"></i>' + TYPE_LABELS[t] +
+          '<span class="val">' + share[t] + '분 (' + pct + '%)</span></li>';
+      }).join('') + '<li class="hint">합계 ' + total + '분</li>';
+
+      if (!chartAvailable()) { showChartOrMessage('v5', libraryMissingText()); return; }
+      showChartOrMessage('v5', null);
+      charts.v5 = new Chart(document.getElementById('v5-chart'), {
+        type: 'doughnut',
+        data: {
+          labels: TYPE_ORDER.map(function (t) { return TYPE_LABELS[t]; }),
+          datasets: [{
+            data: TYPE_ORDER.map(function (t) { return share[t]; }),
+            backgroundColor: TYPE_ORDER.map(function (t) { return COLORS[t]; }),
+            borderWidth: 2,
+            borderColor: '#fff'
+          }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          cutout: '60%',
+          plugins: {
+            legend: { display: false },
+            tooltip: {
+              callbacks: {
+                label: function (item) {
+                  return item.label + ': ' + item.parsed + '분 (' + Math.round(item.parsed / total * 100) + '%)';
+                }
+              }
+            }
+          }
+        }
+      });
+    }
+
+    // ----- V6 종목별 성장 선 그래프 -----
+    // 근력 종목 목록 (숨긴 종목 포함). 기록이 있는 종목을 앞에 둔다.
+    function renderV6Options() {
+      const sel = document.getElementById('v6-ex');
+      const prev = sel.value;
+      const list = appData.exercises.filter(function (ex) { return ex.type === 'strength'; });
+      sel.innerHTML = list.map(function (ex) {
+        return '<option value="' + escapeHtml(ex.id) + '">' + escapeHtml(ex.name) + (ex.hidden ? ' (숨김)' : '') + '</option>';
+      }).join('');
+
+      if (list.some(function (ex) { return ex.id === prev; })) {
+        sel.value = prev;
+      } else {
+        // 처음에는 가장 최근에 기록한 근력 종목을 고른다.
+        const latest = appData.logs.slice().sort(function (a, b) { return a.date < b.date ? 1 : -1; })
+          .reduce(function (found, log) {
+            if (found) return found;
+            const it = workoutItems(log).find(function (i) { return itemType(i) === 'strength' && i.sets && i.sets.length; });
+            return it ? it.exerciseId : null;
+          }, null);
+        if (latest) sel.value = latest;
+      }
+    }
+
+    function renderV6() {
+      destroyChart('v6');
+      renderV6Options();
+      const note = document.getElementById('v6-note');
+      const sel = document.getElementById('v6-ex');
+      note.textContent = '';
+
+      if (!sel.value) { showChartOrMessage('v6', '근력 종목이 없습니다'); return; }
+      const start = reportRangeStart(document.querySelector('input[name="report-range"]:checked').value);
+      const result = strengthProgress(sel.value, start);
+      if (result.points.length === 0) {
+        showChartOrMessage('v6', appData.logs.length === 0 ? NO_DATA_TEXT : '이 기간에 이 종목의 세트 기록이 없습니다');
+        return;
+      }
+      if (!chartAvailable()) { showChartOrMessage('v6', libraryMissingText()); return; }
+      showChartOrMessage('v6', null);
+
+      const labels = result.points.map(function (p) { return shortDate(p.date); });
+      let datasets, unit;
+      if (result.bodyweight) {
+        note.textContent = '맨몸 종목이라 날짜별 최고 횟수를 보여 줍니다.';
+        unit = '회';
+        datasets = [{
+          label: '최고 횟수', data: result.points.map(function (p) { return p.maxReps; }),
+          borderColor: COLORS.strength, backgroundColor: COLORS.strength, tension: 0.2
+        }];
+      } else {
+        note.textContent = '추정 1RM = 중량 × (1 + 횟수 ÷ 30), 참고용입니다.';
+        unit = 'kg';
+        datasets = [
+          { label: '최고 중량', data: result.points.map(function (p) { return p.maxWeight; }),
+            borderColor: COLORS.strength, backgroundColor: COLORS.strength, tension: 0.2 },
+          { label: '추정 1RM', data: result.points.map(function (p) { return p.est1RM; }),
+            borderColor: '#7c3aed', backgroundColor: '#7c3aed', borderDash: [5, 4], tension: 0.2 }
+        ];
+      }
+
+      charts.v6 = new Chart(document.getElementById('v6-chart'), {
+        type: 'line',
+        data: { labels: labels, datasets: datasets },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: {
+            legend: { position: 'bottom', labels: { boxWidth: 12 } },
+            tooltip: { callbacks: { label: function (item) { return item.dataset.label + ': ' + item.parsed.y + unit; } } }
+          },
+          scales: {
+            y: { beginAtZero: result.bodyweight, ticks: { precision: 0 } },
+            x: { grid: { display: false }, ticks: { maxRotation: 0, autoSkip: true } }
+          }
+        }
+      });
+    }
+
+    function setupReportTab() {
+      document.querySelectorAll('input[name="v4-kind"]').forEach(function (r) {
+        r.addEventListener('change', function () { renderV4(buildLogMap()); });
+      });
+      document.querySelectorAll('input[name="report-range"]').forEach(function (r) {
+        r.addEventListener('change', function () { renderV5(); renderV6(); });
+      });
+      document.getElementById('v6-ex').addEventListener('change', renderV6);
+      const v3 = document.getElementById('v3');
+      v3.addEventListener('mouseover', onHeatmapPoint);
+      v3.addEventListener('click', onHeatmapPoint);
+      v3.addEventListener('focusin', onHeatmapPoint);
+    }
+
+    // =========================================================
+    // 탭 4. 설정
+    // =========================================================
+
+    // 카드 아래 초록 안내 메시지 (몇 초 뒤 사라짐)
+    const messageTimers = {};
+    function flashMessage(id, text) {
+      const box = document.getElementById(id);
+      box.textContent = text;
+      box.classList.add('show');
+      clearTimeout(messageTimers[id]);
+      messageTimers[id] = setTimeout(function () { box.classList.remove('show'); }, 4000);
+    }
+
+    // 데이터가 바뀐 뒤 다른 화면들도 맞춰 다시 그린다.
+    function refreshOtherViews() {
+      renderRoutineOptions();
+      renderItems();
+      renderStorageStatus();
+    }
+
+    function renderSettings() {
+      const mode = appData.settings.mode;
+      document.querySelector('input[name="s-mode"][value="' + mode + '"]').checked = true;
+      document.getElementById('s-goal-min').value = appData.settings.weeklyGoal.minutes;
+      document.getElementById('s-goal-days').value = appData.settings.weeklyGoal.strengthDays;
+      renderExerciseList();
+      renderRoutineList();
+      renderStorageStatus();
+      renderAggCheck();
+    }
+
+    // ----- 개발용: 집계 확인 -----
+    // 선택한 주의 날짜별 계산 과정과 합계, 이번 달 합계, 연속 달성을 글로 보여 준다.
+    const HEAT_KIND_LABELS = {
+      none: '빈칸(미기록)', rest: '회색(휴식)', cardio: '파랑(유산소)',
+      strength: '주황(근력)', both: '보라(유산소+근력)', flex: '연한 초록(유연성·기타)'
+    };
+
+    function renderAggCheck() {
+      const map = buildLogMap();
+      const back = Number(document.getElementById('s-check-week').value);
+      const weekStart = addDays(weekStartStr(todayStr()), -7 * back);
+      const w = weekStats(weekStart, map);
+      const lines = [];
+
+      lines.push('■ 주간: ' + dateWithWeekday(w.start) + ' ~ ' + dateWithWeekday(w.end));
+      for (let d = w.start; d <= w.end; d = addDays(d, 1)) {
+        const log = map[d];
+        const heat = dayHeat(log);
+        if (!log) { lines.push('  ' + dateWithWeekday(d) + ' 미기록'); continue; }
+        if (log.status === 'rest') { lines.push('  ' + dateWithWeekday(d) + ' 계획된 휴식 → ' + HEAT_KIND_LABELS.rest); continue; }
+
+        lines.push('  ' + dateWithWeekday(d) + ' 운동');
+        log.items.forEach(function (it) {
+          const ex = findExercise(it.exerciseId);
+          const type = itemType(it);
+          let detail = '    - ' + (ex ? ex.name : '?') + ' [' + TYPE_LABELS[type] + '] ' + it.minutes + '분';
+          if (type === 'cardio') {
+            detail += ' ' + (it.intensity === 'vigorous' ? '고강도 ×2' : (it.intensity ? '중강도 ×1' : '강도 없음→중강도 ×1')) +
+              ' = 환산 ' + itemConvertedMinutes(it) + '분';
+          }
+          if (type === 'strength') {
+            detail += ', ' + (it.sets || []).length + '세트, 볼륨 ' + itemVolume(it) + 'kg';
+          }
+          lines.push(detail);
+        });
+        lines.push('    → 환산 ' + heat.convertedMinutes + '분 · 실제 ' + heat.realMinutes + '분 · 근력 세트 ' + heat.strengthSets +
+          ' · 칸 색: ' + HEAT_KIND_LABELS[heat.kind] + ' ' + heat.level + '단계');
+      }
+      lines.push('  합계: 운동일 ' + w.workoutDays + '일 · 환산 ' + w.convertedMinutes + '분 (목표 ' + w.goalMinutes + '분) · 근력일 ' +
+        w.strengthDays + '일 (목표 ' + w.goalStrengthDays + '일) · 실제 ' + w.realMinutes + '분');
+      lines.push('  목표 달성: ' + (w.goalMet ? '예' : '아니오'));
+
+      const m = monthStats(map);
+      lines.push('');
+      lines.push('■ 이번 달: ' + shortDate(m.start) + ' ~ ' + shortDate(m.end));
+      lines.push('  운동일 ' + m.workoutDays + '일 · 환산 ' + m.convertedMinutes + '분 · 근력일 ' + m.strengthDays + '일 · 실제 ' + m.realMinutes + '분');
+
+      lines.push('');
+      lines.push('■ 연속 달성 (현재 모드: ' + (appData.settings.mode === 'daily' ? '매일 기록' : '운동한 날만 기록') + ')');
+      lines.push('  매일 기록 기준: ' + calcStreak('daily', map).text);
+      lines.push('  운동한 날만 기준: ' + calcStreak('workoutOnly', map).text);
+
+      document.getElementById('agg-check').textContent = lines.join('\n');
+    }
+
+    // ----- 기록 모드 -----
+    function onModeChange(e) {
+      const prev = appData.settings.mode;
+      appData.settings.mode = e.target.value;
+      if (!saveData()) { appData.settings.mode = prev; renderSettings(); return; }
+      renderAggCheck();
+      flashMessage('msg-mode','기록 모드를 "' + (e.target.value === 'daily' ? '매일 기록' : '운동한 날만 기록') + '"으로 바꿨습니다.');
+    }
+
+    // ----- 주간 목표 -----
+    function onSaveGoal() {
+      const minutes = Number(document.getElementById('s-goal-min').value);
+      const days = Number(document.getElementById('s-goal-days').value);
+      const errors = [];
+      if (!Number.isInteger(minutes) || minutes < 1 || minutes > 10080) errors.push('환산 시간은 1~10080 사이 정수로 입력해 주세요.');
+      if (!Number.isInteger(days) || days < 1 || days > 7) errors.push('근력 운동 일수는 1~7 사이 정수로 입력해 주세요.');
+      if (errors.length) { alert(errors.join('\n')); return; }
+
+      const prev = appData.settings.weeklyGoal;
+      appData.settings.weeklyGoal = { minutes: minutes, strengthDays: days };
+      if (!saveData()) { appData.settings.weeklyGoal = prev; renderSettings(); return; }
+      renderAggCheck();
+      flashMessage('msg-goal','주간 목표를 저장했습니다: 유산소 환산 ' + minutes + '분, 근력 ' + days + '일');
+    }
+
+    // ----- 종목 관리 -----
+    function cleanName(s) {
+      return String(s || '').trim().replace(/\s+/g, ' ');
+    }
+
+    function isNameTaken(name, exceptId) {
+      return appData.exercises.some(function (ex) { return ex.id !== exceptId && ex.name === name; });
+    }
+
+    function isExerciseUsed(id) {
+      return appData.logs.some(function (l) {
+        return l.items.some(function (it) { return it.exerciseId === id; });
+      });
+    }
+
+    function renderExerciseList() {
+      const box = document.getElementById('ex-list');
+      box.innerHTML = TYPE_ORDER.map(function (type) {
+        const list = appData.exercises.filter(function (ex) { return ex.type === type; });
+        if (list.length === 0) return '';
+        return '<p class="group-title">' + TYPE_LABELS[type] + ' (' + list.length + ')</p>' +
+          list.map(function (ex) {
+            const used = isExerciseUsed(ex.id);
+            let action;
+            if (ex.hidden) action = '<button type="button" class="btn small" data-action="unhide">숨김 해제</button>';
+            else if (used) action = '<button type="button" class="btn small" data-action="hide">숨기기</button>';
+            else action = '<button type="button" class="btn small danger" data-action="delete">삭제</button>';
+
+            return '<div class="ex-row' + (ex.hidden ? ' is-hidden' : '') + '" data-id="' + escapeHtml(ex.id) + '">' +
+              '<span class="ex-name">' + escapeHtml(ex.name) + (ex.hidden ? ' <span class="badge rest">숨김</span>' : '') + '</span>' +
+              '<select data-action="type" aria-label="' + escapeHtml(ex.name) + ' 종류">' +
+                TYPE_ORDER.map(function (t) {
+                  return '<option value="' + t + '"' + (t === ex.type ? ' selected' : '') + '>' + TYPE_LABELS[t] + '</option>';
+                }).join('') +
+              '</select>' +
+              '<button type="button" class="btn small" data-action="rename">이름 변경</button>' +
+              action +
+            '</div>';
+          }).join('');
+      }).join('');
+    }
+
+    function onAddExercise() {
+      const nameInput = document.getElementById('s-ex-name');
+      const typeSelect = document.getElementById('s-ex-type');
+      const name = cleanName(nameInput.value);
+      const type = typeSelect.value;
+      if (!name) { alert('종목 이름을 입력해 주세요.'); nameInput.focus(); return; }
+      if (!type) { alert('종류(근력/유산소/유연성/기타)를 선택해 주세요.'); typeSelect.focus(); return; }
+      if (isNameTaken(name, null)) { alert('"' + name + '"은(는) 이미 있는 종목입니다.'); return; }
+
+      appData.exercises.push({ id: makeId('ex'), name: name, type: type, hidden: false });
+      if (!saveData()) { appData.exercises.pop(); return; }
+      nameInput.value = '';
+      typeSelect.value = '';
+      renderExerciseList();
+      refreshOtherViews();
+      flashMessage('msg-ex', '"' + name + '" (' + TYPE_LABELS[type] + ') 종목을 추가했습니다.');
+    }
+
+    // 종목 목록 안의 버튼·종류 선택
+    function onExerciseListAction(e) {
+      const el = e.target.closest('[data-action]');
+      if (!el) return;
+      const action = el.dataset.action;
+      // 종류 선택은 change 이벤트에서만, 버튼은 click 이벤트에서만 처리
+      if ((action === 'type') !== (e.type === 'change')) return;
+
+      const ex = findExercise(el.closest('.ex-row').dataset.id);
+      if (!ex) return;
+      const backup = JSON.stringify(appData);
+
+      if (action === 'rename') {
+        const input = prompt('새 이름을 입력해 주세요.', ex.name);
+        if (input === null) return;
+        const name = cleanName(input);
+        if (!name || name === ex.name) return;
+        if (isNameTaken(name, ex.id)) { alert('"' + name + '"은(는) 이미 있는 종목입니다.'); return; }
+        ex.name = name;
+        commitExerciseChange(backup, '이름을 "' + name + '"(으)로 바꿨습니다.');
+        return;
+      }
+
+      if (action === 'type') {
+        const newType = el.value;
+        if (isExerciseUsed(ex.id) && !confirm(
+          '"' + ex.name + '"은(는) 이미 기록에 쓰인 종목입니다.\n' +
+          '종류를 ' + TYPE_LABELS[newType] + '(으)로 바꾸면 지난 기록도 ' + TYPE_LABELS[newType] + '(으)로 집계됩니다.\n' +
+          '(지난 기록의 세트·거리 값은 지우지 않고 그대로 둡니다.) 바꿀까요?')) {
+          el.value = ex.type;
+          return;
+        }
+        ex.type = newType;
+        commitExerciseChange(backup, '"' + ex.name + '"의 종류를 ' + TYPE_LABELS[newType] + '(으)로 바꿨습니다.');
+        return;
+      }
+
+      if (action === 'hide') {
+        if (!confirm('"' + ex.name + '"을(를) 숨길까요?\n기록에 쓰인 종목이라 지우지 않고 숨깁니다. 지난 기록과 리포트에는 남습니다.')) return;
+        ex.hidden = true;
+        commitExerciseChange(backup, '"' + ex.name + '"을(를) 숨겼습니다.');
+        return;
+      }
+
+      if (action === 'unhide') {
+        ex.hidden = false;
+        commitExerciseChange(backup, '"' + ex.name + '"의 숨김을 해제했습니다.');
+        return;
+      }
+
+      if (action === 'delete') {
+        const inRoutines = appData.routines.filter(function (r) { return r.exerciseIds.indexOf(ex.id) >= 0; });
+        let msg = '"' + ex.name + '"을(를) 삭제할까요?';
+        if (inRoutines.length) {
+          msg += '\n이 종목이 들어 있는 루틴(' + inRoutines.map(function (r) { return r.name; }).join(', ') + ')에서도 빠집니다.';
+        }
+        if (!confirm(msg)) return;
+        appData.exercises = appData.exercises.filter(function (x) { return x.id !== ex.id; });
+        appData.routines.forEach(function (r) {
+          r.exerciseIds = r.exerciseIds.filter(function (id) { return id !== ex.id; });
+        });
+        // 입력 중인 항목에서 이 종목을 골라 두었다면 선택을 비운다.
+        formItems.forEach(function (fi) { if (fi.exerciseId === ex.id) { fi.exerciseId = ''; fi.sets = []; } });
+        commitExerciseChange(backup, '"' + ex.name + '"을(를) 삭제했습니다.');
+      }
+    }
+
+    // 종목 변경 저장. 실패하면 바꾸기 전 상태로 되돌린다.
+    function commitExerciseChange(backupJson, message) {
+      if (!saveData()) {
+        appData = JSON.parse(backupJson);
+        renderSettings();
+        return;
+      }
+      renderExerciseList();
+      renderRoutineList();
+      refreshOtherViews();
+      flashMessage('msg-ex', message);
+    }
+
+    // ----- 루틴 관리 -----
+    let editingRoutineId = null; // 수정 중인 루틴 id, 새 루틴이면 null
+
+    function renderRoutineList() {
+      const box = document.getElementById('routine-list');
+      if (appData.routines.length === 0) {
+        box.innerHTML = '<p class="hint" style="margin-bottom:10px">저장된 루틴이 없습니다.</p>';
+        return;
+      }
+      box.innerHTML = appData.routines.map(function (r) {
+        const names = r.exerciseIds.map(function (id) {
+          const ex = findExercise(id);
+          return ex ? escapeHtml(ex.name) + (ex.hidden ? '(숨김)' : '') : '';
+        }).filter(Boolean).join(', ');
+        return '<div class="routine-row-item" data-id="' + escapeHtml(r.id) + '">' +
+          '<div class="log-top"><span class="log-date">' + escapeHtml(r.name) + '</span></div>' +
+          '<p class="log-summary">' + (names || '종목 없음') + '</p>' +
+          '<div class="log-actions">' +
+            '<button type="button" class="btn small" data-action="edit">수정</button>' +
+            '<button type="button" class="btn small danger" data-action="delete">삭제</button>' +
+          '</div></div>';
+      }).join('');
+    }
+
+    function openRoutineEditor(routine) {
+      editingRoutineId = routine ? routine.id : null;
+      const selected = routine ? routine.exerciseIds : [];
+      document.getElementById('s-routine-name').value = routine ? routine.name : '';
+
+      // 숨긴 종목은 빼되, 이 루틴에 이미 들어 있던 종목은 보여 준다(빼낼 수 있게).
+      document.getElementById('routine-ex-choices').innerHTML = TYPE_ORDER.map(function (type) {
+        const list = appData.exercises.filter(function (ex) {
+          return ex.type === type && (!ex.hidden || selected.indexOf(ex.id) >= 0);
+        });
+        if (list.length === 0) return '';
+        return '<p class="group-title">' + TYPE_LABELS[type] + '</p><div class="check-grid">' +
+          list.map(function (ex) {
+            return '<label><input type="checkbox" value="' + escapeHtml(ex.id) + '"' +
+              (selected.indexOf(ex.id) >= 0 ? ' checked' : '') + '> ' + escapeHtml(ex.name) +
+              (ex.hidden ? ' (숨김)' : '') + '</label>';
+          }).join('') + '</div>';
+      }).join('');
+
+      document.getElementById('routine-editor').style.display = '';
+      document.getElementById('btn-new-routine').style.display = 'none';
+      document.getElementById('s-routine-name').focus();
+    }
+
+    function closeRoutineEditor() {
+      editingRoutineId = null;
+      document.getElementById('routine-editor').style.display = 'none';
+      document.getElementById('btn-new-routine').style.display = '';
+    }
+
+    function onSaveRoutine() {
+      const name = cleanName(document.getElementById('s-routine-name').value);
+      // 체크한 순서가 아니라 종목 목록 순서대로 저장한다.
+      const checked = Array.prototype.map.call(
+        document.querySelectorAll('#routine-ex-choices input:checked'),
+        function (c) { return c.value; });
+
+      if (!name) { alert('루틴 이름을 입력해 주세요.'); return; }
+      if (checked.length === 0) { alert('종목을 1개 이상 선택해 주세요.'); return; }
+      const dup = appData.routines.some(function (r) { return r.name === name && r.id !== editingRoutineId; });
+      if (dup) { alert('"' + name + '" 루틴이 이미 있습니다.'); return; }
+
+      const backup = JSON.stringify(appData);
+      if (editingRoutineId) {
+        const r = appData.routines.find(function (x) { return x.id === editingRoutineId; });
+        r.name = name;
+        r.exerciseIds = checked;
+      } else {
+        appData.routines.push({ id: makeId('r'), name: name, exerciseIds: checked });
+      }
+      if (!saveData()) { appData = JSON.parse(backup); return; }
+
+      const wasEditing = editingRoutineId !== null;
+      closeRoutineEditor();
+      renderRoutineList();
+      refreshOtherViews();
+      flashMessage('msg-routine', '"' + name + '" 루틴을 ' + (wasEditing ? '수정했습니다.' : '저장했습니다.'));
+    }
+
+    function onRoutineListClick(e) {
+      const btn = e.target.closest('button[data-action]');
+      if (!btn) return;
+      const id = btn.closest('.routine-row-item').dataset.id;
+      const routine = appData.routines.find(function (r) { return r.id === id; });
+      if (!routine) return;
+
+      if (btn.dataset.action === 'edit') { openRoutineEditor(routine); return; }
+
+      if (btn.dataset.action === 'delete') {
+        if (!confirm('"' + routine.name + '" 루틴을 삭제할까요?\n(지난 운동 기록은 지워지지 않습니다.)')) return;
+        const prev = appData.routines;
+        appData.routines = appData.routines.filter(function (r) { return r.id !== id; });
+        if (!saveData()) { appData.routines = prev; return; }
+        if (editingRoutineId === id) closeRoutineEditor();
+        renderRoutineList();
+        refreshOtherViews();
+        flashMessage('msg-routine', '"' + routine.name + '" 루틴을 삭제했습니다.');
+      }
+    }
+
+    // ----- 데이터 전체 바꾸기 (가져오기 / 샘플 / 초기화 공통) -----
+    function replaceAllData(newData) {
+      // 손상된 데이터 때문에 저장이 막혀 있었다면, 사용자가 확인했으므로 덮어쓰기를 허용한다.
+      if (storageBlockReason === 'corrupt') {
+        storageBlocked = false;
+        storageBlockReason = null;
+        hideNotice();
+      }
+      const prev = appData;
+      appData = normalizeData(newData);
+      if (!saveData()) { appData = prev; return false; }
+      closeRoutineEditor();
+      resetForm();
+      renderSettings();
+      refreshOtherViews();
+      return true;
+    }
+
+    // ----- 백업: 내보내기 -----
+    function onExport() {
+      try {
+        const json = JSON.stringify(appData, null, 2);
+        const blob = new Blob([json], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        const fileName = 'workout-backup-' + todayStr() + '.json';
+        a.href = url;
+        a.download = fileName;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+        flashMessage('msg-backup', fileName + ' 파일을 내보냈습니다. (기록 ' + appData.logs.length + '개)');
+      } catch (err) {
+        console.warn('내보내기 실패:', err);
+        alert('내보내기에 실패했습니다.');
+      }
+    }
+
+    // ----- 백업: 가져오기 -----
+    // 가져온 파일이 이 프로그램의 백업 형식인지 확인. 문제가 있으면 이유를 돌려준다.
+    function checkBackup(obj) {
+      if (!obj || typeof obj !== 'object') return '파일 내용이 올바르지 않습니다.';
+      if (obj.version !== 1) return '지원하지 않는 백업 버전입니다.';
+      if (!Array.isArray(obj.exercises) || !Array.isArray(obj.logs)) return '종목 또는 기록 목록이 없습니다.';
+      const datePattern = /^\d{4}-\d{2}-\d{2}$/;
+      const badLog = obj.logs.find(function (l) {
+        return !l || !datePattern.test(l.date) || (l.status !== 'workout' && l.status !== 'rest') || !Array.isArray(l.items);
+      });
+      if (badLog) return '형식이 맞지 않는 기록이 있습니다.';
+      return null;
+    }
+
+    function onImportFile(e) {
+      const file = e.target.files[0];
+      e.target.value = ''; // 같은 파일을 다시 골라도 동작하도록
+      if (!file) return;
+
+      const reader = new FileReader();
+      reader.onload = function () {
+        let obj;
+        try {
+          obj = JSON.parse(reader.result);
+        } catch (err) {
+          alert('JSON 파일을 읽지 못했습니다. 이 프로그램에서 내보낸 파일인지 확인해 주세요.');
+          return;
+        }
+        const problem = checkBackup(obj);
+        if (problem) { alert('가져올 수 없습니다: ' + problem); return; }
+
+        const ok = confirm(
+          '"' + file.name + '" 파일로 지금 데이터를 덮어씁니다.\n' +
+          '가져올 내용: 기록 ' + obj.logs.length + '개, 종목 ' + obj.exercises.length + '개, 루틴 ' + (Array.isArray(obj.routines) ? obj.routines.length : 0) + '개\n' +
+          '지금 데이터(기록 ' + appData.logs.length + '개)는 사라집니다. 계속할까요?');
+        if (!ok) return;
+
+        if (replaceAllData(obj)) {
+          flashMessage('msg-backup', '가져오기 완료: 기록 ' + appData.logs.length + '개를 복원했습니다.');
+        }
+      };
+      reader.onerror = function () { alert('파일을 읽지 못했습니다.'); };
+      reader.readAsText(file, 'utf-8');
+    }
+
+    // ----- 개발용: 샘플 데이터 -----
+    function randInt(min, max) { return Math.floor(Math.random() * (max - min + 1)) + min; }
+    function pickOne(list) { return list[Math.floor(Math.random() * list.length)]; }
+    function round1(n) { return Math.round(n * 10) / 10; }
+
+    // days일 동안의 샘플 기록을 만든다. (오늘 포함, 오늘부터 거꾸로)
+    // 기존 데이터는 버리고 기본 종목 + 예시 루틴 2개 + 샘플 기록으로 새로 만든다.
+    function generateSampleData(days) {
+      const data = createDefaultData();
+      data.routines = [
+        { id: makeId('r'), name: '하체 루틴', exerciseIds: ['ex1', 'ex3', 'ex6'] },
+        { id: makeId('r'), name: '상체 루틴', exerciseIds: ['ex2', 'ex4', 'ex5'] }
+      ];
+
+      // 근력 종목별 시작·끝 중량 (기간 동안 서서히 늘어남). 0 = 맨몸
+      const strengthPlan = {
+        ex1: { from: 50, to: 70, reps: [6, 10] },   // 스쿼트
+        ex2: { from: 40, to: 55, reps: [6, 10] },   // 벤치프레스
+        ex3: { from: 60, to: 85, reps: [5, 8] },    // 데드리프트
+        ex4: { from: 0, to: 0, reps: [10, 25] },    // 푸시업
+        ex5: { from: 0, to: 0, reps: [4, 12] },     // 풀업
+        ex6: { from: 10, to: 20, reps: [8, 12] }    // 런지
+      };
+
+      function strengthItem(exId, progress) {
+        const plan = strengthPlan[exId];
+        const weight = plan.from === 0 ? 0 : Math.round((plan.from + (plan.to - plan.from) * progress + randInt(-2, 2)) / 2.5) * 2.5;
+        // 맨몸 종목은 횟수가 서서히 늘어남
+        const repBoost = plan.from === 0 ? Math.round((plan.reps[1] - plan.reps[0]) * progress * 0.6) : 0;
+        const sets = [];
+        const setCount = randInt(3, 4);
+        for (let i = 0; i < setCount; i++) {
+          sets.push({ reps: Math.min(plan.reps[1], randInt(plan.reps[0], plan.reps[0] + 3) + repBoost), weight: weight });
+        }
+        return { exerciseId: exId, minutes: randInt(15, 30), intensity: null, sets: sets, distanceKm: null };
+      }
+
+      function cardioItem() {
+        const exId = pickOne(['ex7', 'ex7', 'ex8', 'ex9', 'ex10']);
+        let minutes, intensity, km;
+        if (exId === 'ex7') { minutes = randInt(30, 60); intensity = 'moderate'; km = round1(minutes * 0.08); }
+        else if (exId === 'ex8') { minutes = randInt(20, 40); intensity = Math.random() < 0.7 ? 'vigorous' : 'moderate'; km = round1(minutes * (intensity === 'vigorous' ? 0.18 : 0.14)); }
+        else if (exId === 'ex9') { minutes = randInt(30, 60); intensity = Math.random() < 0.4 ? 'vigorous' : 'moderate'; km = round1(minutes * 0.3); }
+        else { minutes = randInt(20, 40); intensity = Math.random() < 0.5 ? 'vigorous' : 'moderate'; km = round1(minutes * 0.03); }
+        return { exerciseId: exId, minutes: minutes, intensity: intensity, sets: [], distanceKm: km };
+      }
+
+      function flexItem() {
+        return { exerciseId: pickOne(['ex11', 'ex12']), minutes: randInt(10, 30), intensity: null, sets: [], distanceKm: null };
+      }
+
+      // 주마다 "열심히 한 주"(약 55%)와 "덜 한 주"를 정해, 목표 달성 주와 미달성 주가 섞이게 한다.
+      const activeWeeks = {};
+      function isActiveWeek(dateStr) {
+        const ws = weekStartStr(dateStr);
+        if (!(ws in activeWeeks)) activeWeeks[ws] = Math.random() < 0.55;
+        return activeWeeks[ws];
+      }
+
+      const today = parseDateStr(todayStr());
+      for (let i = days - 1; i >= 0; i--) {
+        const d = new Date(today);
+        d.setDate(d.getDate() - i);
+        const dateStr = toDateStr(d);
+        const active = isActiveWeek(dateStr);
+        const progress = days > 1 ? (days - 1 - i) / (days - 1) : 1;
+        const roll = Math.random();
+
+        // 열심히 한 주: 미기록 15%, 휴식 10% / 덜 한 주: 미기록 40%, 휴식 10%
+        if (roll < (active ? 0.15 : 0.40)) continue;
+        if (roll < (active ? 0.25 : 0.50)) {
+          data.logs.push({ id: makeId('l'), date: dateStr, status: 'rest', items: [], rpe: null, memo: '' });
+          continue;
+        }
+
+        const items = [];
+        const plan = Math.random();
+        if (plan < 0.7) { // 근력 포함 (운동한 날의 70%)
+          const group = Math.random() < 0.5 ? ['ex1', 'ex3', 'ex6'] : ['ex2', 'ex4', 'ex5'];
+          const shuffled = group.slice().sort(function () { return Math.random() - 0.5; });
+          shuffled.slice(0, randInt(2, 3)).forEach(function (id) { items.push(strengthItem(id, progress)); });
+        }
+        // 유산소 포함: 열심히 한 주는 85%, 덜 한 주는 50%. 근력이 없는 날은 항상 유산소.
+        if (plan >= 0.7 || Math.random() < (active ? 0.85 : 0.5)) items.push(cardioItem());
+        if (Math.random() < 0.2) items.push(flexItem());
+
+        data.logs.push({ id: makeId('l'), date: toDateStr(d), status: 'workout', items: items, rpe: randInt(5, 9), memo: '' });
+      }
+      return data;
+    }
+
+    function onGenerateSample() {
+      const days = Number(document.getElementById('s-sample-range').value);
+      if (!confirm('지금 데이터(기록 ' + appData.logs.length + '개, 종목·루틴·설정 포함)를 모두 지우고\n' +
+                   '최근 ' + days + '일치 샘플 데이터를 새로 만듭니다. 계속할까요?')) return;
+      if (replaceAllData(generateSampleData(days))) {
+        flashMessage('msg-dev', '샘플 데이터를 만들었습니다: ' + days + '일 중 기록 ' + appData.logs.length + '개, 루틴 2개');
+      }
+    }
+
+    function onResetAll() {
+      if (!confirm('모든 기록·종목·루틴·설정을 지우고 처음 상태로 되돌립니다.\n되돌릴 수 없습니다. 계속할까요?')) return;
+      if (replaceAllData(createDefaultData())) {
+        flashMessage('msg-dev', '전체 데이터를 초기화했습니다.');
+      }
+    }
+
+    function setupSettingsTab() {
+      document.querySelectorAll('input[name="s-mode"]').forEach(function (r) {
+        r.addEventListener('change', onModeChange);
+      });
+      document.getElementById('btn-save-goal').addEventListener('click', onSaveGoal);
+
+      document.getElementById('btn-add-ex').addEventListener('click', onAddExercise);
+      document.getElementById('s-ex-name').addEventListener('keydown', function (e) {
+        if (e.key === 'Enter') { e.preventDefault(); onAddExercise(); }
+      });
+      const exList = document.getElementById('ex-list');
+      exList.addEventListener('click', onExerciseListAction);
+      exList.addEventListener('change', onExerciseListAction);
+
+      document.getElementById('btn-new-routine').addEventListener('click', function () { openRoutineEditor(null); });
+      document.getElementById('btn-cancel-routine').addEventListener('click', closeRoutineEditor);
+      document.getElementById('btn-save-routine').addEventListener('click', onSaveRoutine);
+      document.getElementById('routine-list').addEventListener('click', onRoutineListClick);
+
+      document.getElementById('btn-export').addEventListener('click', onExport);
+      document.getElementById('btn-import').addEventListener('click', function () {
+        document.getElementById('file-import').click();
+      });
+      document.getElementById('file-import').addEventListener('change', onImportFile);
+
+      document.getElementById('btn-sample').addEventListener('click', onGenerateSample);
+      document.getElementById('btn-reset-all').addEventListener('click', onResetAll);
+      document.getElementById('s-check-week').addEventListener('change', renderAggCheck);
+
+      renderSettings();
+    }
+
+    // ===== 시작 =====
+    loadData();
+    setupInputTab();
+    setupListTab();
+    setupSettingsTab();
+    setupReportTab();
+  </script>
+</body>
+</html>
